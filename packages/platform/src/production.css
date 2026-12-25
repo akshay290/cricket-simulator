@@ -1,0 +1,231 @@
+.production-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.production-table-tools {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(2, minmax(8rem, 1fr));
+  gap: .7rem;
+  margin-bottom: .65rem;
+}
+
+.production-table-tools :is(input, select) {
+  min-width: 0;
+  width: 100%;
+}
+
+.production-table-count {
+  font-size: .82rem;
+  margin-bottom: .5rem;
+}
+
+.production-table-scroll {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+
+.production-squad-table {
+  min-width: 57rem;
+}
+
+.production-squad-table th[scope="row"] {
+  font-weight: 650;
+}
+
+.production-player-name,
+.production-sort {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: .12rem 0;
+  min-height: 28px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.production-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: .25rem;
+  font: inherit;
+}
+
+.production-sort span {
+  color: var(--green);
+  font-size: .78rem;
+}
+
+.production-sort:hover,
+.production-player-name:hover {
+  color: var(--green);
+  text-decoration: underline;
+}
+
+.production-player-name {
+  font-size: inherit;
+  font-weight: 700;
+}
+
+.production-player-style {
+  display: block;
+  font-weight: 400;
+}
+
+.production-number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.production-roster-actions {
+  flex-wrap: nowrap;
+}
+
+.production-player-detail {
+  padding: .6rem .5rem;
+}
+
+.production-detail-title {
+  margin-bottom: .75rem;
+}
+
+.production-detail-title p {
+  margin-bottom: 0;
+}
+
+.production-attribute-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: .75rem 1rem;
+}
+
+.production-attribute-groups h4 {
+  color: var(--green);
+  margin-bottom: .35rem;
+  font-size: .9rem;
+}
+
+.production-attributes {
+  margin: 0;
+}
+
+.production-attributes div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .35rem;
+  padding: .18rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: .8rem;
+}
+
+.production-attributes dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.production-note {
+  padding: .62rem .8rem;
+  border-radius: 8px;
+  background: var(--gold-soft);
+  color: var(--text);
+}
+
+.production-stat-list,
+.production-account-details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: .6rem;
+  margin: 0 0 .7rem;
+}
+
+.production-stat-list div,
+.production-account-details div {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: .65rem .7rem;
+  border-radius: 8px;
+  min-width: 0;
+}
+
+.production-stat-list dt,
+.production-account-details dt {
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.production-stat-list dd,
+.production-account-details dd {
+  margin: .2rem 0 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+
+.production-week-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
+  list-style: none;
+  gap: .5rem;
+  margin: .25rem 0 1rem;
+  padding: 0;
+}
+
+.production-week-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: .55rem;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  padding: .7rem;
+}
+
+.production-week-steps li[aria-current="step"] {
+  border-color: var(--green);
+  background: var(--soft-green);
+}
+
+.production-step-index {
+  flex: 0 0 1.65rem;
+  border-radius: 50%;
+  width: 1.65rem;
+  height: 1.65rem;
+  line-height: 1.65rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--green);
+  background: var(--soft-green);
+}
+
+.production-week-steps li[aria-current="step"] .production-step-index,
+.production-week-steps li[data-complete] .production-step-index {
+  background: var(--green);
+  color: var(--white);
+}
+
+.production-week-steps p {
+  color: var(--muted);
+  font-size: .8rem;
+  margin: .15rem 0 0;
+}
+
+.production-week-action {
+  margin-top: .7rem;
+}
+
+@media (max-width: 800px) {
+  .production-table-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .production-table-tools label:first-child { grid-column: 1 / -1; }
+}
+
+@media (max-width: 480px) {
+  .production-week-steps { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,69 @@
+{
+  "2017": {
+    "bowled": 284,
+    "catch": 932,
+    "lbw": 247,
+    "other": 3,
+    "runOut": 40,
+    "stumping": 36
+  },
+  "2018": {
+    "bowled": 282,
+    "catch": 1000,
+    "lbw": 290,
+    "runOut": 49,
+    "stumping": 26
+  },
+  "2019": {
+    "bowled": 189,
+    "catch": 736,
+    "lbw": 157,
+    "other": 1,
+    "runOut": 18,
+    "stumping": 15
+  },
+  "2020": {
+    "bowled": 113,
+    "catch": 417,
+    "lbw": 112,
+    "runOut": 22,
+    "stumping": 6
+  },
+  "2021": {
+    "bowled": 240,
+    "catch": 857,
+    "lbw": 238,
+    "other": 3,
+    "runOut": 38,
+    "stumping": 20
+  },
+  "2022": {
+    "bowled": 261,
+    "catch": 820,
+    "lbw": 231,
+    "runOut": 41,
+    "stumping": 26
+  },
+  "2023": {
+    "bowled": 187,
+    "catch": 651,
+    "lbw": 160,
+    "other": 1,
+    "runOut": 22,
+    "stumping": 31
+  },
+  "2024": {
+    "bowled": 333,
+    "catch": 1085,
+    "lbw": 249,
+    "runOut": 33,
+    "stumping": 33
+  },
+  "2025": {
+    "bowled": 284,
+    "catch": 801,
+    "lbw": 192,
+    "runOut": 24,
+    "stumping": 29
+  }
+}

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#122b23">
+    <meta name="description" content="Creasecraft cricket management, Test series and multiplayer.">
+    <title>Creasecraft — Cricket Manager</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="league.css">
+    <script defer src="engine.js"></script>
+    <script defer src="career.js"></script>
+    <script defer src="international.js"></script>
+    <script defer src="auction.js"></script>
+    <script defer src="online.js"></script>
+    <script defer src="match-centre-data.js"></script>
+    <script defer src="league-ui.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Club navigation">
+        <a class="brand" href="#overview" aria-label="Creasecraft overview">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span><strong>Creasecraft</strong><small>Cricket Manager</small></span>
+        </a>
+        <div class="sidebar-club" id="sidebar-club"></div>
+        <nav class="main-nav" aria-label="Game sections">
+          <p class="nav-label">Matchday</p>
+          <a class="nav-link" href="#overview"><span aria-hidden="true">◫</span>Overview</a>
+          <a class="nav-link" href="#squad"><span aria-hidden="true">▤</span>Squad &amp; XI</a>
+          <a class="nav-link" href="#match"><span aria-hidden="true">◉</span>Match Centre</a>
+          <a class="nav-link" href="#fixtures"><span aria-hidden="true">▦</span>Fixtures</a>
+          <a class="nav-link" href="#tables"><span aria-hidden="true">≡</span>League Tables</a>
+          <a class="nav-link" href="#cups"><span aria-hidden="true">◇</span>Cups</a>
+          <a class="nav-link" href="#records"><span aria-hidden="true">▥</span>Records</a>
+          <p class="nav-label">Club management</p>
+          <a class="nav-link" href="#training"><span aria-hidden="true">↗</span>Training</a>
+          <a class="nav-link" href="#recruitment"><span aria-hidden="true">⊕</span>Recruitment</a>
+          <a class="nav-link" href="#auction"><span aria-hidden="true">↔</span>Player Auctions</a>
+          <a class="nav-link" href="#office"><span aria-hidden="true">◇</span>Club Office</a>
+          <p class="nav-label">Other modes</p>
+          <a class="nav-link" href="#international"><span aria-hidden="true">◎</span>Test Cricket</a>
+          <a class="nav-link" href="#league"><span aria-hidden="true">◈</span>Online Career</a>
+          <a class="nav-link" href="#online"><span aria-hidden="true">↔</span>Quick Online Match</a>
+        </nav>
+        <div class="sidebar-foot"><span class="status-dot"></span> Local career</div>
+      </aside>
+      <main id="main-content" class="main-content" tabindex="-1">
+        <header class="topbar" id="topbar"></header>
+        <div class="content" id="view"><p>Loading career…</p></div>
+      </main>
+    </div>
+    <div class="toast" id="toast" role="status" hidden></div>
+    <noscript>Enable JavaScript to play Creasecraft.</noscript>
+  </body>
+</html>
