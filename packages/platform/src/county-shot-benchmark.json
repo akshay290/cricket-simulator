@@ -1,0 +1,39 @@
+{
+  "batterBalls": 29495,
+  "batting": {
+    "classifiedControl": 25128,
+    "controlled": 20974,
+    "directions": {
+      "behind": 11,
+      "cover": 1340,
+      "fineLeg": 810,
+      "midOff": 418,
+      "midOn": 710,
+      "midwicket": 1117,
+      "point": 1160,
+      "squareLeg": 1331,
+      "straight": 6,
+      "third": 778
+    },
+    "shots": {
+      "cut": 1662,
+      "defence": 9346,
+      "drive": 4134,
+      "glance": 441,
+      "leave": 3543,
+      "loft": 122,
+      "miss": 1840,
+      "pull": 601,
+      "push": 6647,
+      "sweep": 335
+    }
+  },
+  "coverage": "sample",
+  "seasons": {
+    "2021": 5,
+    "2022": 7,
+    "2023": 2,
+    "2024": 3
+  },
+  "sourceUrl": "https://himanishganjoo.com/cricket-data/"
+}

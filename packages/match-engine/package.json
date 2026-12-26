@@ -1,0 +1,26 @@
+{
+  "name": "@creasecraft/match-engine",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/engine.js",
+  "types": "dist/engine.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/engine.d.ts",
+        "default": "./dist/esm/engine.js"
+      },
+      "require": {
+        "types": "./dist/engine.d.ts",
+        "default": "./dist/engine.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc --project tsconfig.json && tsc --project tsconfig.esm.json && node scripts/build-legacy.mjs",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

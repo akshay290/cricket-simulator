@@ -1,0 +1,11 @@
+/online-data/
+/catboost-future.json
+/match-coverage-future.json
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+__pycache__/

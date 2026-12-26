@@ -1,0 +1,146 @@
+.delivery-lab-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: stretch;
+}
+
+.delivery-lab :is(h2, h3) { margin: 0; }
+.delivery-lab .delivery-lab-context { font-size: .9rem; margin: .65rem 0 0; }
+.delivery-lab-player-pair, .delivery-lab-metrics, .delivery-lab-slider-grid, .delivery-lab-format {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .8rem;
+}
+.delivery-lab-player-pair, .delivery-lab-metrics { margin-top: .85rem; }
+.delivery-lab-player-pair > div { min-width: 0; }
+.delivery-lab-player-ratings { margin-top: .45rem; }
+.delivery-lab-player-ratings summary, .delivery-innings-disclosure summary { font-size: .9rem; font-weight: 600; cursor: pointer; }
+.delivery-lab-player-ratings :is(dl, dd) { margin: 0; }
+.delivery-lab-rating-glance > div, .delivery-lab-profile-group dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: .35rem;
+  font-size: .85rem;
+  padding: .17rem .35rem;
+}
+.delivery-lab-rating-glance { border-radius: .45rem; background: var(--soft-green); }
+.delivery-lab-rating-glance dd, .delivery-lab-profile-group dd { font-weight: 650; font-variant-numeric: tabular-nums; }
+.delivery-lab-rating-glance dd small { font-weight: 400; }
+.delivery-lab-player-ratings details { margin-top: .4rem; }
+.delivery-lab-profile-group { margin: .45rem 0; }
+.delivery-lab-profile-group :is(h4, dl) { margin: 0; }
+.delivery-lab-profile-group dd { margin-inline-start: auto; }
+.delivery-lab-quick { margin-top: 1.15rem; padding-top: .85rem; border-top: 1px solid var(--line); }
+.delivery-lab-quick .section-header { margin-bottom: .4rem; }
+.delivery-lab-quick p { margin-bottom: .45rem; }
+.delivery-lab-quick-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .4rem; }
+.delivery-lab-quick-options button { display: grid; justify-content: stretch; gap: .1rem; padding: .55rem; text-align: left; }
+.delivery-lab-quick-options button span { font-size: .8rem; font-weight: 400; }
+.delivery-lab-results { background: var(--soft-green); margin-top: 1rem; }
+.delivery-lab-results p { margin-bottom: 0; }
+.delivery-innings .section-header { margin-bottom: .45rem; }
+.delivery-innings-actions, .delivery-innings-disclosure { margin: .7rem 0; }
+.delivery-innings-order { columns: 2; padding-inline-start: 1.5rem; }
+.delivery-innings-order li { break-inside: avoid; }
+.delivery-innings-scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; margin: .8rem 0 .4rem; }
+.delivery-innings-score { display: grid; gap: .15rem; padding: .65rem .7rem; border-radius: var(--radius); background: var(--soft-green); }
+.delivery-innings-score h3 { font-size: .95rem; }
+.delivery-innings-score strong { font-size: clamp(1.6rem, 3.5vw, 2.4rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.delivery-innings-score span, .delivery-innings-delta { font-size: .9rem; }
+.delivery-innings-disclosure .table-wrap { margin-top: .5rem; }
+.delivery-lab-metric {
+  display: grid;
+  gap: .4rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--white);
+  padding: .75rem;
+}
+.delivery-lab-metric h3 { font-size: .87rem; }
+.delivery-lab-metric small { font-weight: 600; }
+.delivery-lab-comparison { display: flex; flex-wrap: wrap; align-items: end; gap: .55rem; }
+.delivery-lab-comparison div { display: grid; gap: .18rem; }
+.delivery-lab-comparison div span { font-size: .78rem; color: var(--muted); }
+.delivery-lab-comparison strong { font-size: clamp(1.1rem, 2.7vw, 1.65rem); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.delivery-lab-comparison div:last-child strong { color: var(--green); }
+.delivery-lab-field { display: grid; gap: .3rem; align-content: start; min-width: 0; font-weight: 600; }
+.delivery-lab-field select { width: 100%; min-width: 0; }
+.delivery-lab-slider > span { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+.delivery-lab-slider output { color: var(--green); font-variant-numeric: tabular-nums; }
+.delivery-lab-slider input[type='range'] { width: 100%; margin: 0; accent-color: var(--green); }
+.delivery-lab-slider small { font-weight: 400; }
+.delivery-lab-details { margin-top: 1rem; }
+.delivery-lab-details summary { width: fit-content; font-weight: 700; cursor: pointer; }
+.delivery-lab-details[open] > summary { margin-bottom: .8rem; }
+.delivery-lab-details .delivery-lab-format,
+.delivery-lab-details .delivery-lab-tabs,
+.delivery-lab-details .delivery-lab-pitch-choice { margin-bottom: .9rem; }
+.delivery-lab-details .delivery-lab-slider-grid { margin-top: .85rem; }
+.delivery-lab-details .delivery-lab-pitch-choice > span { display: block; margin-bottom: .25rem; font-weight: 600; }
+.delivery-lab-table td, .delivery-lab-table th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 1050px) {
+  .delivery-lab-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 540px) {
+  .delivery-lab-player-pair, .delivery-lab-slider-grid, .delivery-lab-format { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 360px) {
+  .delivery-lab-metrics { grid-template-columns: minmax(0, 1fr); }
+  .delivery-innings-order { columns: 1; }
+}
+.delivery-batch {
+  --batch-ink: #465143;
+  --batch-grid: #dbe0d6;
+  --batch-real: #986326;
+  --batch-before: #65728f;
+  --batch-after: #196454;
+  --batch-band: #c9a2532f;
+  display: grid;
+  gap: .9rem;
+}
+
+.delivery-batch :is(h2, p, figure) { margin: 0; }
+.delivery-batch form, .delivery-batch-results { display: grid; gap: .9rem; }
+.first-class-detail { display: grid; min-width: 0; gap: .9rem; }
+.first-class-detail h3 { margin: 0; }
+.first-class-breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .9rem; align-items: start; }
+.first-class-detail .delivery-lab-table caption { padding-block: .25rem .55rem; text-align: left; font-weight: 700; }
+.first-class-commentary td:nth-child(2) { min-width: 14rem; white-space: normal; }
+.delivery-batch-inputs { display: flex; flex-wrap: wrap; gap: .55rem .8rem; }
+.delivery-batch-inputs .delivery-lab-field { flex: 0 1 11rem; min-width: 0; }
+.delivery-batch-inputs input { min-width: 0; width: 100%; }
+.delivery-batch-tuning summary { color: #173d32; font-weight: 690; }
+.delivery-batch-toggle { display: flex; align-items: center; gap: .55rem; margin-top: .7rem; }
+.delivery-batch :is(.delivery-batch-odds, .delivery-batch-target) {
+  min-width: 0;
+  margin: 0;
+  padding: .65rem .75rem .75rem;
+  border: 1px solid var(--batch-grid);
+  border-radius: .5rem;
+}
+.delivery-batch .delivery-batch-odds { display: grid; gap: .65rem; margin-top: .6rem; }
+.delivery-batch legend { padding-inline: .3rem; font-weight: 650; }
+.delivery-batch-concentration { max-width: 25rem; }
+.delivery-batch-concentration output { font-variant-numeric: tabular-nums; }
+.delivery-batch-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.delivery-batch-legend { display: flex; flex-wrap: wrap; gap: .4rem 1rem; font-size: .8rem; color: var(--batch-ink); }
+.delivery-batch-legend span { display: inline-flex; align-items: center; gap: .35rem; }
+.delivery-batch-legend i { display: inline-block; width: .9rem; height: .16rem; background: var(--batch-real); }
+.delivery-batch-legend i[data-series="1"] { background: var(--batch-before); }
+.delivery-batch-legend i[data-series="2"] { background: var(--batch-after); }
+.delivery-calibration-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; }
+.delivery-calibration-grid small { font-weight: 400; }
+.delivery-batch-legend i.delivery-batch-band { height: .5rem; background: var(--batch-band); }
+.delivery-batch-chart { min-width: 0; }
+.delivery-batch-chart figcaption { display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .6rem; }
+.delivery-batch-chart figcaption span { color: var(--batch-ink); font-size: .78rem; }
+.delivery-batch-canvas { display: block; width: 100%; height: 225px; }
+
+@media (min-width: 1150px) {
+  .delivery-batch-charts { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  .delivery-batch-legend { grid-column: 1 / -1; }
+}
