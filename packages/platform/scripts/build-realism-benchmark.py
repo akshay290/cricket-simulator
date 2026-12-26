@@ -3,16 +3,18 @@
 import argparse
 import hashlib
 import json
+import runpy
 from pathlib import Path
 from zipfile import ZipFile
 
 FORMATS = {
-    "T20": ("ipl", 2023, 2025),
+    "T20": ("ipl", 2020, 2026),
     "ODI": ("odis_male", 2017, 2025),
     "FC": ("cch", 2018, 2026),
     "TEST": ("tests_male", 2017, 2025),
 }
 NON_DISMISSALS = {"retired hurt", "retired not out"}
+IPL = runpy.run_path(str(Path(__file__).with_name("build-t20-situation-benchmark.py")))
 
 
 def tally(counts, key, total, count):
@@ -58,18 +60,24 @@ def limited_observations(counts, innings, odi, target=None):
 
 
 def record_limited(season, match, odi):
-    info = match["info"]
-    overs = 50 if odi else 20
-    innings = [entry for entry in match["innings"] if not entry.get("super_over")]
-    if (info["overs"] != overs or len(innings) != 2 or "method" in info["outcome"]
-            or info["outcome"].get("result") == "no result"
-            or innings[1].get("target", {}).get("overs") != overs):
-        return
+    if odi:
+        info = match["info"]
+        overs = 50
+        innings = [entry for entry in match["innings"] if not entry.get("super_over")]
+        if (info["overs"] != overs or len(innings) != 2 or "method" in info["outcome"]
+                or info["outcome"].get("result") == "no result"
+                or innings[1].get("target", {}).get("overs") != overs):
+            return
+        first = innings[0]
+        balls, _, _, wickets = map(sum, zip(*deliveries(first), strict=True)) if first.get("overs") else (0, 0, 0, 0)
+        completed_overs = balls >= overs * 6 or (len(first["overs"]) == overs and first.get("miscounted_overs"))
+        if not completed_overs and wickets + len(first.get("absent_hurt", [])) < 10:
+            return
+    else:
+        innings = IPL["comparable_innings"](match)
+        if innings is None:
+            return
     first, second = innings
-    balls, _, _, wickets = map(sum, zip(*deliveries(first), strict=True)) if first.get("overs") else (0, 0, 0, 0)
-    completed_overs = balls >= overs * 6 or (odi and len(first["overs"]) == overs and first.get("miscounted_overs"))
-    if not completed_overs and wickets + len(first.get("absent_hurt", [])) < 10:
-        return
     target = second["target"]["runs"]
     low, high = (250, 300) if odi else (170, 200)
     group = "low" if target < low else "middle" if target < high else "high"
@@ -123,7 +131,7 @@ def extract(source, format, start, end):
                 continue
             match = json.loads(archive.read(name))
             info = match["info"]
-            season_year = str(info["season"]) if format == "T20" else info["dates"][0][:4]
+            season_year = IPL["ipl_season"](info) if format == "T20" else info["dates"][0][:4]
             if not season_year.isdigit():
                 continue
             year = int(season_year)

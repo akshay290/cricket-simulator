@@ -821,3 +821,8 @@ tbody tr.highlight-row > :first-child { box-shadow: inset 3px 0 #5a8b68; }
       #17392b url('matchday.jpg') center 52% / cover no-repeat;
   }
 }
+
+:is([data-career-competition-stats], [data-league-competition-stats]) .table-wrap tbody tr.highlight-row,
+:is([data-career-competition-stats], [data-league-competition-stats]) .table-wrap tbody tr.highlight-row > :is(th, td) {
+  background-color: #e7f0e4;
+}

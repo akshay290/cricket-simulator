@@ -12,7 +12,18 @@ async function moduleSource(url, imports = {}) {
   return 'data:text/javascript;base64,' + Buffer.from(code).toString('base64');
 }
 
-const engineModule = await moduleSource(new URL('../../match-engine/src/engine.ts', import.meta.url));
+const battingApproach = await moduleSource(new URL('../../match-engine/src/t20-batting-approach.ts', import.meta.url));
+const nextBallModel = await moduleSource(new URL('../../match-engine/src/t20-next-ball-model.ts', import.meta.url));
+const learnedModel = await moduleSource(new URL('../../match-engine/src/t20-learned-v1-model.ts', import.meta.url));
+const learnedCalibration = await moduleSource(new URL('../../match-engine/src/t20-learned-v2-calibration.ts', import.meta.url));
+const eraAwareModel = await moduleSource(new URL('../../match-engine/src/t20-era-aware-v1-model.ts', import.meta.url));
+const catBoostData = await moduleSource(new URL('../../match-engine/src/t20-catboost-trial-data.ts', import.meta.url));
+const catBoostTrial = await moduleSource(new URL('../../match-engine/src/t20-catboost-trial.ts', import.meta.url),
+  { './t20-catboost-trial-data.js': catBoostData });
+const engineModule = await moduleSource(new URL('../../match-engine/src/engine.ts', import.meta.url),
+  { './t20-batting-approach.js': battingApproach, './t20-next-ball-model.js': nextBallModel,
+    './t20-learned-v1-model.js': learnedModel, './t20-learned-v2-calibration.js': learnedCalibration,
+    './t20-era-aware-v1-model.js': eraAwareModel, './t20-catboost-trial.js': catBoostTrial });
 const engine = await import(engineModule);
 const dismissals = await moduleSource(new URL('../src/bowler-dismissals.ts', import.meta.url));
 const extras = await moduleSource(new URL('../src/extras-calibration.ts', import.meta.url));
@@ -118,7 +129,20 @@ test('greater concentration puts the same sampled scoring conditions closer to t
 
 test('the IPL benchmark contains comparable innings and reconciles wickets by phase', async () => {
   const archive = JSON.parse(await readFile(new URL('../src/t20-benchmark.json', import.meta.url), 'utf8'));
-  assert.deepEqual(Object.values(archive.seasons).map(season => season.innings.length), [71, 70, 69]);
+  const situations = JSON.parse(await readFile(new URL('../src/t20-situation-benchmark.json', import.meta.url), 'utf8'));
+  const audit = JSON.parse(await readFile(new URL('../src/realism-benchmark.json', import.meta.url), 'utf8'));
+  const years = Object.keys(archive.seasons);
+  assert.deepEqual(years, ['2020', '2021', '2022', '2023', '2024', '2025', '2026']);
+  assert.deepEqual(years, Object.keys(audit.formats.T20));
+  assert.deepEqual(Object.fromEntries(years.map(year => [year, archive.seasons[year].innings.length])), situations.matchesPerSeason);
+  const auditedBalls = counts => ['opening', 'middle', 'finish'].reduce((sum, phase) => sum + (counts[`${phase}.singles`]?.[1] ?? 0), 0);
+  for (const year of years) {
+    const season = archive.seasons[year];
+    const observations = audit.formats.T20[year];
+    assert.equal(auditedBalls(observations.first), season.phases.reduce((sum, phase) => sum + phase[0], 0));
+    assert.equal(['low', 'middle', 'high'].reduce((sum, group) => sum + auditedBalls(observations[group]), 0),
+      season.chasePhases.reduce((sum, phase) => sum + phase[0], 0));
+  }
   for (const season of Object.values(archive.seasons)) {
     assert.equal(season.chases.length, season.innings.length);
     assert.equal(season.chaseFrames.length, season.chases.length);
@@ -131,6 +155,23 @@ test('the IPL benchmark contains comparable innings and reconciles wickets by ph
       assert.equal(season.chaseFrames[index].reduce((sum, phase) => sum + phase[2], 0), wickets);
     });
   }
+});
+
+test('the Delivery Lab separates IPL 2026 from the calibration benchmark', async () => {
+  async function jsonModule(name) {
+    const source = await readFile(new URL(`../src/${name}`, import.meta.url), 'utf8');
+    return 'data:text/javascript;base64,' + Buffer.from(`export default ${source}`).toString('base64');
+  }
+  const [t20Reference, odiReference] = await Promise.all([jsonModule('t20-benchmark.json'), jsonModule('odi-benchmark.json')]);
+  const { benchmarksFor, benchmarkFormats } = await import(await moduleSource(new URL('../src/innings-benchmark.ts', import.meta.url), {
+    './t20-benchmark.json': t20Reference, './odi-benchmark.json': odiReference, './extras-calibration': extras,
+  }));
+  for (const chase of [false, true]) {
+    const { all, training, holdout } = benchmarksFor('T20', chase);
+    assert.deepEqual([all.samples.length, training.samples.length, holdout.samples.length], [475, 404, 71]);
+    assert.deepEqual([all.label, training.label, holdout.label], ['IPL 2020–2026', 'IPL 2020–2025 (calibration)', 'IPL 2026 (validation)']);
+  }
+  assert.equal(benchmarkFormats.ODI.split, '2024');
 });
 
 test('limited-overs run-out data aligns with each innings and stays separate from league calibration', async () => {

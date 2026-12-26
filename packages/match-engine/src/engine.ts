@@ -1,3 +1,10 @@
+import { situationalT20Batting, type T20SituationBatter } from './t20-batting-approach.js';
+import { t20LearnedV1 } from './t20-learned-v1-model.js';
+import { t20LearnedV2, t20LearnedV2Chase, t20LearnedV2Tempo } from './t20-learned-v2-calibration.js';
+import { t20EraAwareV1 } from './t20-era-aware-v1-model.js';
+import { calibratedNextBallLogAdjustments, nextBallLogAdjustments, type NextBallState } from './t20-next-ball-model.js';
+import { catBoostTrialOutcome, catBoostTrialProbabilities, t20CatBoostTrial } from './t20-catboost-trial.js';
+
 export type Format = 'T20' | 'ODI' | 'FC' | 'TEST';
 export type Identifier = string | number;
 export type BattingIntent = 'defensive' | 'cautious' | 'balanced' | 'positive' | 'aggressive' | 'attack';
@@ -73,7 +80,9 @@ export interface MatchOptions {
   pitch?: string;
   pitchProfile?: Partial<PitchProfile>;
   engineVersion?: EngineVersion;
+  fieldingTraceVersion?: 1;
   t20Calibration?: T20CalibrationVersion;
+  t20EraWeight?: number;
   seed?: string | number;
   toss?: string;
   managedTeamId?: Identifier | null;
@@ -150,6 +159,14 @@ export interface DeliveryEvent {
   dismissedPlayerId?: Identifier;
   dismissal?: Dismissal;
   fielderId?: Identifier;
+  fieldingTrace?: DeliveryFieldingTrace;
+}
+
+type FieldingAction = 'catch' | 'drop' | 'stumping' | 'runOut' | 'boundaryStop' | 'return' | 'pastFielder';
+
+export interface DeliveryFieldingTrace {
+  kind: FieldingAction;
+  fielderId: Identifier;
 }
 
 export interface DeliveryShot {
@@ -162,8 +179,9 @@ export interface DeliveryShot {
 export interface DeliveryPresentation extends DeliveryShot {
   text: string;
   note?: string;
-  fielding?: 'catch' | 'stumping' | 'runOut' | 'return' | 'pastFielder';
+  fielding?: FieldingAction;
   fielder?: string;
+  fielderId?: Identifier;
   carryMetres?: number;
 }
 
@@ -298,11 +316,72 @@ export const T20_LEAGUE_CALIBRATION = Object.freeze({
   }),
 } as const);
 
+export const T20_SITUATIONAL_RULES = Object.freeze({
+  version: 't20-situational-v1',
+  settings: Object.freeze<LimitedOversCalibration>({ ...T20_LEAGUE_CALIBRATION.settings, chaseScoring: 1 }),
+} as const);
+
+export const T20_SITUATIONAL_RULES_V2 = Object.freeze({
+  version: 't20-situational-v2',
+  settings: Object.freeze<LimitedOversCalibration>({ ...T20_SITUATIONAL_RULES.settings }),
+} as const);
+
+export const T20_LEARNED_RULES = Object.freeze({
+  version: 't20-learned-v1',
+  settings: Object.freeze<LimitedOversCalibration>({ ...T20_SITUATIONAL_RULES_V2.settings }),
+  modelFingerprint: t20LearnedV1.fingerprint,
+} as const);
+
+export const T20_LEARNED_RULES_V2 = Object.freeze({
+  version: 't20-learned-v2',
+  settings: T20_LEARNED_RULES.settings,
+  modelFingerprint: t20LearnedV2.fingerprint,
+  baseModelFingerprint: t20LearnedV2.baseFingerprint,
+} as const);
+
+export const T20_LEARNED_RULES_V2_CHASE = Object.freeze({
+  version: 't20-learned-v2.1',
+  settings: T20_LEARNED_RULES_V2.settings,
+  modelFingerprint: t20LearnedV2Chase.fingerprint,
+  baseModelFingerprint: t20LearnedV2Chase.baseFingerprint,
+} as const);
+
+export const T20_LEARNED_RULES_V2_TEMPO = Object.freeze({
+  version: 't20-learned-v2.2',
+  settings: T20_LEARNED_RULES_V2_CHASE.settings,
+  modelFingerprint: t20LearnedV2Tempo.fingerprint,
+  baseModelFingerprint: t20LearnedV2Tempo.baseFingerprint,
+} as const);
+
+export const T20_ERA_AWARE_RULES = Object.freeze({
+  version: 't20-era-aware-v1',
+  settings: T20_SITUATIONAL_RULES_V2.settings,
+  modelFingerprint: t20EraAwareV1.fingerprint,
+} as const);
+
+export const T20_CATBOOST_TRIAL_RULES = Object.freeze({
+  version: t20CatBoostTrial.version,
+  settings: T20_LEARNED_RULES_V2_CHASE.settings,
+  modelFingerprint: t20CatBoostTrial.fingerprint,
+} as const);
+
 const T20_LEAGUE_CALIBRATIONS = {
   [T20_LEAGUE_CALIBRATION_V1.version]: T20_LEAGUE_CALIBRATION_V1,
   [T20_LEAGUE_CALIBRATION.version]: T20_LEAGUE_CALIBRATION,
+  [T20_SITUATIONAL_RULES.version]: T20_SITUATIONAL_RULES,
+  [T20_SITUATIONAL_RULES_V2.version]: T20_SITUATIONAL_RULES_V2,
+  [T20_LEARNED_RULES.version]: T20_LEARNED_RULES,
+  [T20_LEARNED_RULES_V2.version]: T20_LEARNED_RULES_V2,
+  [T20_LEARNED_RULES_V2_CHASE.version]: T20_LEARNED_RULES_V2_CHASE,
+  [T20_LEARNED_RULES_V2_TEMPO.version]: T20_LEARNED_RULES_V2_TEMPO,
+  [T20_ERA_AWARE_RULES.version]: T20_ERA_AWARE_RULES,
+  [T20_CATBOOST_TRIAL_RULES.version]: T20_CATBOOST_TRIAL_RULES,
 };
-type T20CalibrationVersion = keyof typeof T20_LEAGUE_CALIBRATIONS;
+export type T20CalibrationVersion = keyof typeof T20_LEAGUE_CALIBRATIONS;
+
+export function supportsT20RulesVersion(value: unknown): value is T20CalibrationVersion {
+  return typeof value === 'string' && Object.hasOwn(T20_LEAGUE_CALIBRATIONS, value);
+}
 
 export interface RedBallDeliveryCalibration {
   extras?: PracticeExtrasCalibration;
@@ -326,7 +405,7 @@ export interface MatchState {
   practiceScoringOdds?: number;
   practiceCalibration?: LimitedOversCalibration;
   practiceRedBallCalibration?: RedBallDeliveryCalibration;
-  t20Calibration?: { version: T20CalibrationVersion; settings: LimitedOversCalibration };
+  t20Calibration?: { version: T20CalibrationVersion; settings: LimitedOversCalibration; modelFingerprint?: string; eraWeight?: number };
   home: Team;
   away: Team;
   format: Format;
@@ -334,6 +413,7 @@ export interface MatchState {
   pitch: string;
   pitchProfile?: PitchProfile;
   engineVersion?: EngineVersion;
+  fieldingTraceVersion?: 1;
   seed: string | number;
   randomState: number;
   toss: { teamId: Identifier; teamName: string; decision: TossDecision } | null;
@@ -360,6 +440,7 @@ interface DetailedScore {
   extras: DeliveryExtras;
   completedRuns: number;
   fielderId?: Identifier;
+  fieldingTrace?: DeliveryFieldingTrace;
 }
 
 type WicketDelivery = {
@@ -568,6 +649,10 @@ function usesWeightedEngine(version: unknown): boolean {
   throw new Error('This match uses an unsupported engine version.');
 }
 
+function validEraWeight(weight: unknown): weight is number {
+  return typeof weight === 'number' && Number.isFinite(weight) && weight >= 0 && weight <= 1;
+}
+
 export function createMatch({
   home,
   away,
@@ -575,7 +660,9 @@ export function createMatch({
   pitch = 'Balanced',
   pitchProfile,
   engineVersion,
+  fieldingTraceVersion,
   t20Calibration,
+  t20EraWeight,
   seed = 1,
   toss = 'auto',
   managedTeamId,
@@ -593,8 +680,11 @@ export function createMatch({
   const localTeamId = managedTeamId === undefined ? tossTeamId : managedTeamId;
   const humanIds = Array.isArray(humanTeamIds) ? humanTeamIds : [localTeamId];
   const weighted = usesWeightedEngine(engineVersion);
-  if (t20Calibration !== undefined && (!weighted || key !== 'T20' || !Object.hasOwn(T20_LEAGUE_CALIBRATIONS, t20Calibration))) {
+  if (t20Calibration !== undefined && (!weighted || key !== 'T20' || !supportsT20RulesVersion(t20Calibration))) {
     throw new Error('Unsupported calibration for this match.');
+  }
+  if (t20EraWeight !== undefined && (t20Calibration !== T20_ERA_AWARE_RULES.version || !validEraWeight(t20EraWeight))) {
+    throw new Error('Set an era weight between zero and one on an era-aware T20 match.');
   }
   const match: MatchState = {
     home: normalizeTeam(home, weighted, seed),
@@ -616,9 +706,13 @@ export function createMatch({
   if (weighted) {
     match.engineVersion = 'v2';
     match.pitchProfile = resolvePitchProfile(String(pitch), pitchProfile);
+    if (fieldingTraceVersion === 1) match.fieldingTraceVersion = 1;
   }
   if (t20Calibration !== undefined) {
-    match.t20Calibration = { version: t20Calibration, settings: { ...T20_LEAGUE_CALIBRATIONS[t20Calibration].settings } };
+    const profile = T20_LEAGUE_CALIBRATIONS[t20Calibration];
+    match.t20Calibration = { version: t20Calibration, settings: { ...profile.settings } };
+    if ('modelFingerprint' in profile) match.t20Calibration.modelFingerprint = profile.modelFingerprint;
+    if (t20Calibration === T20_ERA_AWARE_RULES.version) match.t20Calibration.eraWeight = t20EraWeight ?? 0;
   }
   if (rules.days) {
     match.clock = {
@@ -874,6 +968,76 @@ function phaseFor(match: MatchState, innings: Innings): Phase {
   return innings.balls < 60 ? 'opening' : innings.balls >= 240 ? 'closing' : 'middle';
 }
 
+function situationBatter(player: Player, ballsFaced: number, style: ReturnType<typeof bowlingStyle>): T20SituationBatter {
+  const { vsPace, vsFingerSpin, vsWristSpin, ...attributes } = player.attributes!.batting;
+  const technique = style === 'pace' ? vsPace : style === 'finger-spin' ? vsFingerSpin : vsWristSpin;
+  return { ...attributes, ballsFaced, technique };
+}
+
+function pitchPar(pitch: PitchProfile): number {
+  return limit(178 + 11 * centered(pitch.outfieldSpeed) + 9 * limit((70 - pitch.boundaryMetres) / 20, -1, 1)
+    - 7 * centered(pitch.seam) - 5 * centered(pitch.grip) - 4 * centered(pitch.swingAvailability), 135, 220);
+}
+
+export interface T20ReferenceState extends NextBallState {
+  recentWicketWeight: number;
+  lastWicketInPowerplay?: boolean;
+  strikerPosition: number;
+  nonStrikerPosition: number;
+}
+
+function nextBallState(innings: Innings): T20ReferenceState {
+  let lastWicket: DeliveryEvent | undefined;
+  let recentWicketWeight = 0;
+  let recentWickets6 = 0;
+  let recentWickets12 = 0;
+  for (let index = innings.events.length - 1; innings.wickets > 0 && index >= 0; index--) {
+    const event = innings.events[index];
+    const age = innings.balls - event.balls;
+    if (event.kind === 'wicket') {
+      lastWicket ??= event;
+      recentWicketWeight += Math.max(0, 1 - age / 12);
+      if (age < 6) recentWickets6++;
+      if (age < 12) recentWickets12++;
+    }
+    if (lastWicket && age >= 12) break;
+  }
+  return {
+    balls: innings.balls, runs: innings.runs, wickets: innings.wickets, target: innings.target,
+    inningsIndex: innings.target === null ? 0 : 1,
+    strikerBalls: innings.batting[innings.striker].balls, nonStrikerBalls: innings.batting[innings.nonStriker].balls,
+    partnershipBalls: innings.balls - (lastWicket?.balls ?? 0),
+    partnershipRuns: innings.runs - (lastWicket?.score ?? 0),
+    ballsSinceWicket: lastWicket ? innings.balls - lastWicket.balls : null,
+    recentWicketWeight, recentWickets6, recentWickets12,
+    lastWicketInPowerplay: lastWicket !== undefined && lastWicket.balls - Number(lastWicket.legal) < 36,
+    strikerPosition: innings.striker, nonStrikerPosition: innings.nonStriker,
+  };
+}
+
+function situationApproach(
+  match: MatchState, innings: Innings, batter: Player, style: ReturnType<typeof bowlingStyle>,
+  edge: number, revision: 1 | 2, state: T20ReferenceState, earlyRecoveryScale?: number
+) {
+  const partner = teamFor(match, innings.teamId).players[innings.nonStriker];
+  return situationalT20Batting({
+    managerIntent: INTENTS[innings.battingIntent],
+    ballsRemaining: match.overs! * 6 - innings.balls,
+    ballsIntoOver: innings.balls % 6,
+    runs: innings.runs,
+    wickets: innings.wickets,
+    target: innings.target,
+    par: pitchPar(match.pitchProfile!),
+    recentWickets: state.recentWicketWeight,
+    earlyRecoveryScale,
+    partnershipBalls: state.partnershipBalls,
+    partnershipRuns: state.partnershipRuns,
+    bowlingEdge: edge,
+    striker: situationBatter(batter, state.strikerBalls, style),
+    partner: situationBatter(partner, state.nonStrikerBalls, style),
+  }, revision);
+}
+
 function weightedChoice(match: MatchState, base: readonly number[], shifts: readonly number[]): number {
   const weights = base.map((weight, index) => weight * Math.exp(shifts[index]));
   let draw = random(match) * weights.reduce((sum, weight) => sum + weight, 0);
@@ -901,13 +1065,33 @@ function availableKeeper(team: Team, bowler: Player, style: BowlingStyle): Playe
 }
 
 function weightedResult(
-  legal: boolean, batRuns: number, extras: DeliveryExtras, completedRuns: number, mode?: Dismissal, fielder?: Player
+  legal: boolean, batRuns: number, extras: DeliveryExtras, completedRuns: number, mode?: Dismissal, fielder?: Player,
+  fieldingTrace?: DeliveryFieldingTrace,
 ): Delivery {
   const runs = batRuns + extras.wides + extras.noBalls + extras.byes + extras.legByes;
-  const detail = { extras, completedRuns, ...(fielder ? { fielderId: fielder.id } : {}) };
+  const detail = { extras, completedRuns, ...(fielder ? { fielderId: fielder.id } : {}),
+    ...(fieldingTrace ? { fieldingTrace } : {}) };
   if (mode) return { kind: 'wicket', mode, legal, runs, batRuns, detail, ...(fielder ? { fielder: fielder.name } : {}) };
   const kind = extras.wides ? 'wide' : extras.noBalls ? 'no-ball' : batRuns >= 4 ? 'boundary' : runs ? 'runs' : 'dot';
   return { kind, legal, runs, batRuns, detail };
+}
+
+function fieldingFromOutcome(
+  dismissal: Dismissal | undefined, batRuns: number, completedRuns: number, fielderKnown: boolean,
+): FieldingAction | undefined {
+  if (dismissal === 'caught') return 'catch';
+  if (dismissal === 'stumped') return 'stumping';
+  if (dismissal === 'run out') return 'runOut';
+  if (!fielderKnown) return undefined;
+  if (batRuns === 4) return 'pastFielder';
+  if (completedRuns > 0) return 'return';
+}
+
+function acceptedFieldingTrace(outcome: Delivery, detail: DetailedScore): DeliveryFieldingTrace | undefined {
+  if (detail.fieldingTrace) return detail.fieldingTrace;
+  if (detail.fielderId === undefined) return undefined;
+  const kind = fieldingFromOutcome(outcome.kind === 'wicket' ? outcome.mode : undefined, outcome.batRuns, detail.completedRuns, true);
+  return kind ? { kind, fielderId: detail.fielderId } : undefined;
 }
 
 function dismissalDraw(state: number, salt: number): number {
@@ -951,16 +1135,38 @@ function extraRunAmount(match: MatchState, weights: readonly number[]): number {
   return 1;
 }
 
-function weightedDelivery(match: MatchState, innings: Innings, batter: Player, bowler: Player, fieldingTeam: Team): Delivery {
+interface T20OddsProbe {
+  state: T20ReferenceState;
+  samplesPerContact: number;
+  probabilities: number[];
+}
+
+function cleanT20Outcome(delivery: Delivery): number {
+  if (!delivery.legal || delivery.runs !== delivery.batRuns) return -1;
+  if (delivery.kind === 'wicket') return delivery.mode === 'run out' || delivery.runs !== 0 ? -1 : 6;
+  return (CONTACT_RUNS as readonly number[]).indexOf(delivery.batRuns);
+}
+
+function weightedDelivery(
+  match: MatchState, innings: Innings, batter: Player, bowler: Player, fieldingTeam: Team, probe?: T20OddsProbe
+): Delivery {
   const pitch = match.pitchProfile!;
   const style = bowlingStyle(bowler.style);
   const phase = phaseFor(match, innings);
+  const t20Rules = match.t20Calibration?.version;
+  const tempo = t20Rules === T20_LEARNED_RULES_V2_TEMPO.version && !match.superOver;
+  const { deathTransitionStart, deathTransitionEnd } = t20LearnedV2Tempo;
+  const transition = limit((innings.balls - deathTransitionStart) / (deathTransitionEnd - deathTransitionStart), 0, 1);
+  const death = tempo ? transition * transition * (3 - 2 * transition) : Number(phase === 'closing');
+  const blend = (middle: number, closing: number) => middle + death * (closing - middle);
   const calibration = !match.clock && !match.superOver
     ? match.t20Calibration?.settings ?? match.practiceCalibration : undefined;
   const redBall = match.clock ? match.practiceRedBallCalibration : undefined;
   const ratings = calibration ?? redBall;
-  const base = calibration ? (match.format === 'ODI' ? ODI_CALIBRATION_CONTACT : T20_CALIBRATION_CONTACT)[phase]
-    : CONTACT_BASE[match.clock ? 'red-ball' : match.format === 'T20' ? 'T20' : 'ODI'][phase];
+  const base = tempo && phase !== 'opening'
+    ? T20_CALIBRATION_CONTACT.middle.map((middle, index) => blend(middle, T20_CALIBRATION_CONTACT.closing[index]))
+    : calibration ? (match.format === 'ODI' ? ODI_CALIBRATION_CONTACT : T20_CALIBRATION_CONTACT)[phase]
+      : CONTACT_BASE[match.clock ? 'red-ball' : match.format === 'T20' ? 'T20' : 'ODI'][phase];
   const bats = batter.attributes!.batting;
   const bowls = bowler.attributes!.bowling;
   const batSkill = (value: number) => formSkill(batter, value) * (ratings?.batting ?? 1);
@@ -973,7 +1179,8 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
     : .35 * bowlSkill(bowls.speed) + .30 * bowlSkill(bowls.seam) + .20 * bowlSkill(bowls.swing) + .15 * bowlSkill(bowls.bounce);
   const accuracy = bowlSkill(bowls.accuracy);
   const fatigue = matchFatigue(bowler);
-  const delivered = match.clock?.balls ?? match.innings.reduce((total, frame) => total + frame.balls, 0);
+  const delivered = probe ? innings.balls + probe.state.inningsIndex * 120
+    : match.clock?.balls ?? match.innings.reduce((total, frame) => total + frame.balls, 0);
   const wear = limit(delivered / 2160 * pitch.wearRate, 0, 1);
   const newness = limit(1 - deliveryBallAge(match, innings) / 150, 0, 1);
   const pitchWeight = ratings?.pitch ?? 1;
@@ -1014,8 +1221,23 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
     const defend = required > .72 || (innings.wickets >= 7 && required > .48);
     redBallApproach = (defend ? -.38 : limit(required - .34, 0, .28)) * redBall.chasePressure;
   }
-  const attack = limit(INTENTS[innings.battingIntent] + .35 * urgency * (calibration?.pressure ?? 1)
+  const standardAttack = limit(INTENTS[innings.battingIntent] + .35 * urgency * (calibration?.pressure ?? 1)
     - rebuild + redBallApproach + (match.superOver ? .3 : 0), -1, 1);
+  const learnedCalibration = tempo ? t20LearnedV2Tempo
+    : t20Rules === T20_LEARNED_RULES_V2_CHASE.version ? t20LearnedV2Chase
+    : t20Rules === T20_LEARNED_RULES_V2.version ? t20LearnedV2 : null;
+  const eraAware = t20Rules === T20_ERA_AWARE_RULES.version;
+  const catBoostTrial = !match.superOver && t20Rules === T20_CATBOOST_TRIAL_RULES.version;
+  const learned = !match.superOver && (eraAware || learnedCalibration !== null || t20Rules === T20_LEARNED_RULES.version);
+  const situational = learned || catBoostTrial || t20Rules === T20_SITUATIONAL_RULES.version || t20Rules === T20_SITUATIONAL_RULES_V2.version;
+  const situation = situational && !match.superOver ? probe?.state ?? nextBallState(innings) : null;
+  const singlePowerplayLoss = tempo && situation && situation.wickets === 1 && situation.ballsSinceWicket !== null &&
+    (situation.lastWicketInPowerplay ?? situation.balls - situation.ballsSinceWicket <= 36);
+  const approach = situation
+    ? situationApproach(match, innings, batter, style, edge, t20Rules === T20_SITUATIONAL_RULES.version ? 1 : 2, situation,
+      singlePowerplayLoss ? t20LearnedV2Tempo.singlePowerplayRecoveryScale : undefined)
+    : null;
+  const attack = approach ? limit(approach.attack + (innings.freeHit ? .18 : 0), -1, 1) : standardAttack;
   const keeper = availableKeeper(fieldingTeam, bowler, style);
   const keeperSkill = (value: number) => fieldSkill(keeper, value);
   const takes = keeperSkill(spin ? keeper.attributes!.keeping.takesSpin : keeper.attributes!.keeping.takesPace);
@@ -1026,12 +1248,13 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
   const extrasProfile = redBall?.extras ?? (chasing ? practice?.chaseExtras ?? practice?.extras : practice?.extras);
   const extraOdds = extrasProfile?.odds;
   const legalityBase = match.clock ? [.990, .006, .004] : match.format === 'T20'
-    ? phase === 'closing' ? [.969, .026, .005] : [.976, .020, .004]
+    ? tempo ? [blend(.976, .969), blend(.020, .026), blend(.004, .005)]
+      : phase === 'closing' ? [.969, .026, .005] : [.976, .020, .004]
     : [.979, .017, .004];
-  const legality = weightedChoice(match, legalityBase, [
+  const legality = probe ? 0 : weightedChoice(match, legalityBase, [
     0,
-    -.80 * accuracy + .40 * fatigue + .35 * (phase === 'closing' ? .7 : .25) + .25 * dew + Math.log(extraOdds?.wides ?? 1),
-    -.35 * bowlSkill(bowls.frontFootDiscipline) + .45 * fatigue + .25 * (phase === 'closing' ? .6 : .2) + Math.log(extraOdds?.noBalls ?? 1)
+    -.80 * accuracy + .40 * fatigue + .35 * (tempo ? blend(.25, .7) : phase === 'closing' ? .7 : .25) + .25 * dew + Math.log(extraOdds?.wides ?? 1),
+    -.35 * bowlSkill(bowls.frontFootDiscipline) + .45 * fatigue + .25 * (tempo ? blend(.2, .6) : phase === 'closing' ? .6 : .2) + Math.log(extraOdds?.noBalls ?? 1)
   ]);
   const legal = legality === 0;
   if (legality === 1) {
@@ -1056,7 +1279,8 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
     if (targetLeft <= extra.noBalls) return weightedResult(false, 0, extra, 0);
   }
   const phaseScoring = phase === 'opening' ? calibration?.powerplayScoring
-    : phase === 'middle' ? calibration?.middleScoring : calibration?.deathScoring;
+    : tempo && calibration ? blend(calibration.middleScoring, calibration.deathScoring)
+      : phase === 'middle' ? calibration?.middleScoring : calibration?.deathScoring;
   const closingChase = chasing && phase === 'closing';
   const lateRedBall = redBall && match.inningsIndex >= 2;
   const scoringBias = Math.log(limit(match.practiceScoringOdds ?? 1, .2, 3))
@@ -1065,7 +1289,8 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
   const boundaryBias = Math.log(ratings?.boundaries ?? 1);
   const singlesBias = phase === 'opening' ? 0 : Math.log(practice?.singles ?? 1);
   const phaseWickets = phase === 'opening' ? calibration?.powerplayWickets
-    : phase === 'middle' ? calibration?.middleWickets : calibration?.deathWickets;
+    : tempo && calibration ? blend(calibration.middleWickets, calibration.deathWickets)
+      : phase === 'middle' ? calibration?.middleWickets : calibration?.deathWickets;
   let lowerOrderWicketBias = 0;
   if (match.format === 'T20' && calibration?.lowerOrderWickets !== undefined) {
     // The effect builds as partners are lost. A capable set batter still protects the tail.
@@ -1075,7 +1300,7 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
   }
   const wicketBias = Math.log((phaseWickets ?? 1) * (chasing ? calibration?.chaseWickets ?? 1 : 1)
     * (closingChase ? calibration?.chaseDeathWickets ?? 1 : 1) * (redBall?.wickets ?? 1) * (lateRedBall ? redBall.lateWickets : 1));
-  const contact = weightedChoice(match, base, [
+  const contactShifts = [
     .55 * edge - .35 * attack - .25 * shot,
     -.05 * edge - .15 * attack + .25 * running + .15 * coverage + scoringBias + singlesBias,
     -.10 * edge + .15 * attack + .30 * running - .10 * coverage + scoringBias,
@@ -1083,76 +1308,181 @@ function weightedDelivery(match: MatchState, innings: Innings, batter: Player, b
     -.55 * edge + .55 * attack + .45 * shot + .55 * ground + scoringBias + boundaryBias,
     -.75 * edge + .85 * attack + .65 * shot + .40 * ground + scoringBias + boundaryBias,
     1.15 * edge + .60 * attack + wicketBias + chaseRisk - settled - recovery * .85 + lowerOrderWicketBias
-  ]);
-  const noDismissal = !legal || innings.freeHit;
-  const outfielders = fieldingTeam.players.filter((player) => player.id !== keeper.id && player.id !== bowler.id);
-  let runs: number = contact < CONTACT_RUNS.length ? CONTACT_RUNS[contact] : 0;
-  let batRuns: number = runs;
-  if (contact === CONTACT_RUNS.length) {
-    const chance = weightedChoice(match, spin ? [.30, .46, .18, .06] : [.36, .48, .16, 0], [0, 0, 0, 0]);
-    if (!noDismissal) {
-      const practice = match.practiceCalibration;
-      const dismissalMix = redBall?.dismissalMix ??
-        (chasing ? practice?.chaseDismissalMix ?? practice?.dismissalMix : practice?.dismissalMix);
-      const confirm = (method: BowlerDismissal, fielder?: Player) =>
-        confirmedBowlerWicket(match, extra, method, fielder, dismissalMix, spin, keeper, outfielders);
-      if (chance === 0) return confirm(random(match) < .56 ? 'bowled' : 'lbw');
-      const difficulty = .25 + .4 * random(match) + .25 * dew;
-      if (chance === 1) {
-        const fielder = chooseParticipant(match, outfielders);
-        if (convertChance(match, .62, fieldSkill(fielder, fielder.attributes!.fielding.catching) - .45 * coverage - .85 * difficulty)) {
-          return confirm('caught', fielder);
-        }
-      } else if (chance === 2) {
-        if (convertChance(match, .72, .85 * takes + .35 * reactions - .90 * difficulty)) {
-          return confirm('caught', keeper);
-        }
-      } else if (attack > -.4 && convertChance(match, .68,
-        .85 * keeperSkill(keeper.attributes!.keeping.stumping) + .45 * keeperSkill(keeper.attributes!.keeping.standingUp)
-          + .25 * reactions - .70 * difficulty)) {
-        return confirm('stumped', keeper);
-      }
-    }
-    runs = weightedChoice(match, [.60, .30, .10], [0, 0, 0]) as 0 | 1 | 2;
-    batRuns = runs;
+  ];
+  if (approach) {
+    const { rotation, boundary, aerial, wicketRisk } = approach;
+    const oddRuns = legal ? approach.strikeShift : 0;
+    const shifts = [
+      -.25 * rotation + (approach.dot ?? 0), rotation + oddRuns + (approach.single ?? 0),
+      .65 * rotation, .5 * oddRuns, boundary, boundary + aerial, wicketRisk,
+    ];
+    for (const [index, shift] of shifts.entries()) contactShifts[index] += shift;
   }
-  let groundFielder: Player | undefined;
-  if (runs === 4) {
-    groundFielder = chooseParticipant(match, outfielders);
-    const skill = groundFielder.attributes!.fielding;
-    if (convertChance(match, .20, .65 * fieldSkill(groundFielder, skill.range) + .40 * fieldSkill(groundFielder, skill.groundFielding)
-      + .40 * fieldSkill(groundFielder, skill.anticipation) + .45 * coverage - .55 * outfield)) {
-      runs = random(match) < .80 ? 2 : 3;
+  const noDismissal = !legal || innings.freeHit;
+  const recordFielding = match.fieldingTraceVersion === 1 && !probe;
+  const outfielders = fieldingTeam.players.filter((player) => player.id !== keeper.id && player.id !== bowler.id);
+  const resolveContact = (contact: number, extra: DeliveryExtras): Delivery => {
+    let runs: number = contact < CONTACT_RUNS.length ? CONTACT_RUNS[contact] : 0;
+    let batRuns: number = runs;
+    let fieldingTrace: DeliveryFieldingTrace | undefined;
+    if (contact === CONTACT_RUNS.length) {
+      const chance = weightedChoice(match, spin ? [.30, .46, .18, .06] : [.36, .48, .16, 0], [0, 0, 0, 0]);
+      if (!noDismissal) {
+        const practice = match.practiceCalibration;
+        const dismissalMix = redBall?.dismissalMix ??
+          (chasing ? practice?.chaseDismissalMix ?? practice?.dismissalMix : practice?.dismissalMix);
+        const confirm = (method: BowlerDismissal, fielder?: Player) =>
+          confirmedBowlerWicket(match, extra, method, fielder, dismissalMix, spin, keeper, outfielders);
+        if (chance === 0) return confirm(random(match) < .56 ? 'bowled' : 'lbw');
+        const difficulty = .25 + .4 * random(match) + .25 * dew;
+        if (chance === 1) {
+          const fielder = chooseParticipant(match, outfielders);
+          if (convertChance(match, .62, fieldSkill(fielder, fielder.attributes!.fielding.catching) - .45 * coverage - .85 * difficulty)) {
+            return confirm('caught', fielder);
+          }
+          if (recordFielding) fieldingTrace = { kind: 'drop', fielderId: fielder.id };
+        } else if (chance === 2) {
+          if (convertChance(match, .72, .85 * takes + .35 * reactions - .90 * difficulty)) {
+            return confirm('caught', keeper);
+          }
+          if (recordFielding) fieldingTrace = { kind: 'drop', fielderId: keeper.id };
+        } else if (attack > -.4 && convertChance(match, .68,
+          .85 * keeperSkill(keeper.attributes!.keeping.stumping) + .45 * keeperSkill(keeper.attributes!.keeping.standingUp)
+            + .25 * reactions - .70 * difficulty)) {
+          return confirm('stumped', keeper);
+        }
+      }
+      runs = weightedChoice(match, [.60, .30, .10], [0, 0, 0]) as 0 | 1 | 2;
       batRuns = runs;
     }
-  }
-  if (runs < 4) {
-    runs = Math.min(runs, targetLeft - extra.noBalls) as 0 | 1 | 2 | 3;
-    batRuns = runs;
-  }
-  if (runs > 0 && runs < 4) {
-    groundFielder ??= chooseParticipant(match, outfielders);
-    const skill = groundFielder.attributes!.fielding;
-    const practice = match.practiceCalibration;
-    const runOutOdds = redBall?.runOuts ?? (practice?.runOuts ?? 1) * (chasing ? practice?.chaseRunOuts ?? 1 : 1);
-    if (convertChance(match, .005, .65 * fieldSkill(groundFielder, skill.throwing) + .35 * fieldSkill(groundFielder, skill.groundFielding)
-      - .55 * batSkill(bats.runningJudgement) - .35 * batSkill(bats.runningSpeed) + .30 * (runs - 1) / 2
-      + Math.log(runOutOdds))) {
-      return weightedResult(legal, 0, extra, 0, 'run out', groundFielder);
+    let groundFielder: Player | undefined;
+    if (runs === 4) {
+      groundFielder = chooseParticipant(match, outfielders);
+      const skill = groundFielder.attributes!.fielding;
+      if (convertChance(match, .20, .65 * fieldSkill(groundFielder, skill.range) + .40 * fieldSkill(groundFielder, skill.groundFielding)
+        + .40 * fieldSkill(groundFielder, skill.anticipation) + .45 * coverage - .55 * outfield)) {
+        runs = random(match) < .80 ? 2 : 3;
+        batRuns = runs;
+        if (recordFielding) fieldingTrace = { kind: 'boundaryStop', fielderId: groundFielder.id };
+      }
     }
-  }
-  if (runs === 0 && contact === 0) {
-    if (convertChance(match, .004, -.85 * takes - .35 * reactions + .65 * Math.abs(movement) + Math.log(extraOdds?.byes ?? 1))) {
-      const amount = extrasProfile ? extraRunAmount(match, extrasProfile.byeRuns) : 1;
-      extra.byes = amount >= 4 ? amount : Math.min(amount, targetLeft - extra.noBalls);
-      runs = extra.byes;
-    } else if (attack > -.65 && convertChance(match, .005, .35 * Math.abs(movement) + Math.log(extraOdds?.legByes ?? 1))) {
-      const amount = extrasProfile ? extraRunAmount(match, extrasProfile.legByeRuns) : 1;
-      extra.legByes = amount >= 4 ? amount : Math.min(amount, targetLeft - extra.noBalls);
-      runs = extra.legByes;
+    if (runs < 4) {
+      runs = Math.min(runs, targetLeft - extra.noBalls) as 0 | 1 | 2 | 3;
+      batRuns = runs;
     }
+    if (runs > 0 && runs < 4) {
+      groundFielder ??= chooseParticipant(match, outfielders);
+      const skill = groundFielder.attributes!.fielding;
+      const practice = match.practiceCalibration;
+      const runOutOdds = redBall?.runOuts ?? (practice?.runOuts ?? 1) * (chasing ? practice?.chaseRunOuts ?? 1 : 1);
+      if (convertChance(match, .005, .65 * fieldSkill(groundFielder, skill.throwing) + .35 * fieldSkill(groundFielder, skill.groundFielding)
+        - .55 * batSkill(bats.runningJudgement) - .35 * batSkill(bats.runningSpeed) + .30 * (runs - 1) / 2
+        + Math.log(runOutOdds))) {
+        return weightedResult(legal, 0, extra, 0, 'run out', groundFielder);
+      }
+    }
+    if (runs === 0 && contact === 0) {
+      if (convertChance(match, .004, -.85 * takes - .35 * reactions + .65 * Math.abs(movement) + Math.log(extraOdds?.byes ?? 1))) {
+        const amount = extrasProfile ? extraRunAmount(match, extrasProfile.byeRuns) : 1;
+        extra.byes = amount >= 4 ? amount : Math.min(amount, targetLeft - extra.noBalls);
+        runs = extra.byes;
+      } else if (attack > -.65 && convertChance(match, .005, .35 * Math.abs(movement) + Math.log(extraOdds?.legByes ?? 1))) {
+        const amount = extrasProfile ? extraRunAmount(match, extrasProfile.legByeRuns) : 1;
+        extra.legByes = amount >= 4 ? amount : Math.min(amount, targetLeft - extra.noBalls);
+        runs = extra.legByes;
+      }
+    }
+    return weightedResult(legal, batRuns, extra, runs < 4 ? runs : 0, undefined, groundFielder, fieldingTrace);
+  };
+
+  const learnedSituation = singlePowerplayLoss && situation ? {
+    ...situation, recentWickets6: 1 - limit(((situation.ballsSinceWicket ?? 0) - 4) / 4, 0, 1),
+  } : situation;
+  const logAdjustments = learned && learnedSituation ? (learnedCalibration
+    ? calibratedNextBallLogAdjustments(t20LearnedV1, learnedCalibration, learnedSituation)
+    : nextBallLogAdjustments(eraAware ? t20EraAwareV1 : t20LearnedV1, learnedSituation, match.t20Calibration?.eraWeight)) : null;
+  if (tempo && logAdjustments) {
+    const setAtDeath = death * limit((ballsFaced - 8) / 12, 0, 1);
+    logAdjustments[4] -= setAtDeath * t20LearnedV2Tempo.setFourDiscount;
+    logAdjustments[5] -= setAtDeath * t20LearnedV2Tempo.setSixDiscount;
   }
-  return weightedResult(legal, batRuns, extra, runs < 4 ? runs : 0, undefined, groundFielder);
+  if (probe) {
+    const probabilityMass = probe.probabilities;
+    const weights = logAdjustments?.map(value => Math.exp(value));
+    for (const [contact, weight] of base.entries()) {
+      const mass = weight * Math.exp(contactShifts[contact]) / probe.samplesPerContact;
+      for (let attempt = 0; attempt < probe.samplesPerContact; attempt++) {
+        const outcome = cleanT20Outcome(resolveContact(contact, { ...extra }));
+        if (outcome >= 0) probabilityMass[outcome] += mass * (weights?.[outcome] ?? 1);
+      }
+    }
+    return weightedResult(true, 0, extra, 0);
+  }
+
+  const first = resolveContact(weightedChoice(match, base, contactShifts), extra);
+  if (catBoostTrial && situation && legal && !innings.freeHit) {
+    const firstClass = cleanT20Outcome(first);
+    if (firstClass < 0) return first;
+    const selected = catBoostTrialOutcome(situation, () => random(match));
+    if (selected < 0 || selected === firstClass) return first;
+    for (let attempt = 0; attempt < t20CatBoostTrial.maxResolverDraws; attempt++) {
+      const candidate = resolveContact(weightedChoice(match, base, contactShifts),
+        { wides: 0, noBalls: 0, byes: 0, legByes: 0 });
+      if (cleanT20Outcome(candidate) === selected) return candidate;
+    }
+    return first;
+  }
+  if (!logAdjustments || !legal || innings.freeHit || cleanT20Outcome(first) < 0) return first;
+  const highestAdjustment = Math.max(...logAdjustments);
+  let candidate = first;
+  // Keep exceptional deliveries at their original rate. Reweight only ordinary legal outcomes.
+  for (let attempt = 0; attempt < 64; attempt++) {
+    const index = cleanT20Outcome(candidate);
+    if (index >= 0 && random(match) < Math.exp(logAdjustments[index] - highestAdjustment)) return candidate;
+    if (attempt < 63) candidate = resolveContact(weightedChoice(match, base, contactShifts),
+      { wides: 0, noBalls: 0, byes: 0, legByes: 0 });
+  }
+  return first;
+}
+
+/** A repeatable forecast for ordinary legal outcomes, with the selected profile's weights. */
+export function previewT20CleanOdds(
+  match: MatchState, state: T20ReferenceState, bowlerId: Identifier, samplesPerContact = 32
+): number[] {
+  const rules = match.t20Calibration?.version;
+  if (match.format !== 'T20' || (rules !== T20_SITUATIONAL_RULES_V2.version &&
+      rules !== T20_LEARNED_RULES_V2_CHASE.version && rules !== T20_LEARNED_RULES_V2_TEMPO.version &&
+      rules !== T20_CATBOOST_TRIAL_RULES.version) ||
+      !Number.isInteger(samplesPerContact) || samplesPerContact < 1 || samplesPerContact > 256) {
+    throw new Error('Choose a supported T20 forecast profile and sample count.');
+  }
+  const template = currentInnings(match);
+  const battingTeam = teamFor(match, template.teamId);
+  const fielding = teamFor(match, template.bowlingTeamId);
+  const batter = battingTeam.players[state.strikerPosition];
+  const partner = battingTeam.players[state.nonStrikerPosition];
+  const bowler = fielding.players.find(player => player.id === bowlerId);
+  if (!batter || !partner || batter === partner || !bowler) throw new Error('Invalid reference batting pair or bowler.');
+  const batting = template.batting.slice();
+  batting[state.strikerPosition] = { ...batting[state.strikerPosition], balls: state.strikerBalls };
+  batting[state.nonStrikerPosition] = { ...batting[state.nonStrikerPosition], balls: state.nonStrikerBalls };
+  const innings: Innings = { ...template, balls: state.balls, runs: state.runs, wickets: state.wickets, target: state.target,
+    striker: state.strikerPosition, nonStriker: state.nonStrikerPosition, batting, freeHit: false };
+  const probabilities = Array<number>(7).fill(0);
+  const savedRandomState = match.randomState;
+  try {
+    weightedDelivery(match, innings, batter, bowler, fielding, { state, samplesPerContact, probabilities });
+  } finally {
+    match.randomState = savedRandomState;
+  }
+  const mass = probabilities.reduce((sum, value) => sum + value, 0);
+  if (mass <= 0) throw new Error('No ordinary T20 outcome found in the reference state.');
+  const prior = [.30, .29, .10, .008, .183, .064, .055];
+  const smoothing = 1 / (7 * samplesPerContact);
+  const weightedOdds = probabilities.map((value, index) => (value / mass + smoothing * prior[index]) / (1 + smoothing));
+  if (rules !== T20_CATBOOST_TRIAL_RULES.version) return weightedOdds;
+  const learnedOdds = catBoostTrialProbabilities(state);
+  return weightedOdds.map((value, index) => value * (1 - t20CatBoostTrial.learnedShare) + learnedOdds[index] * t20CatBoostTrial.learnedShare);
 }
 
 function longChasePressure(requiredRate: number, innings: Innings): number {
@@ -1250,11 +1580,12 @@ function inferCommentaryShot(event: DeliveryEvent, context: CommentaryContext, p
   if (dismissal === 'bowled' || dismissal === 'stumped') return { shot: 'miss', controlled: false };
   const spin = /spin|orthodox|break|chinaman|googly/i.test(context.bowlerStyle ?? '');
   const dot = event.kind === 'dot';
+  const dropped = event.fieldingTrace?.kind === 'drop';
   const probe = pick(100, 11);
-  if (dot && probe < (spin ? 15 : 27)) return { shot: 'leave' };
-  if (dot && probe < (spin ? 24 : 39)) return { shot: 'miss', controlled: false };
+  if (dot && !dropped && probe < (spin ? 15 : 27)) return { shot: 'leave' };
+  if (dot && !dropped && probe < (spin ? 24 : 39)) return { shot: 'miss', controlled: false };
 
-  const caughtBehind = dismissal === 'caught' && context.keeperCatch;
+  const caughtBehind = (dismissal === 'caught' || dropped) && context.keeperCatch;
   let choices: readonly ContactShot[];
   if (caughtBehind) choices = ['defence', 'drive', 'cut', 'glance'];
   else if (batRuns === 6) choices = ['loft', 'loft', 'pull', 'loft'];
@@ -1271,7 +1602,7 @@ function inferCommentaryShot(event: DeliveryEvent, context: CommentaryContext, p
     ? batRuns ? ['third', 'fineLeg', 'point'] : ['behind', 'third', 'fineLeg']
     : narrativeZones[shot];
   const direction = caughtBehind ? 'behind' : zones[pick(zones.length, 41)];
-  return { shot, direction, timing, controlled: timing !== 'edged' && timing !== 'mistimed' && dismissal !== 'caught' };
+  return { shot, direction, timing, controlled: timing !== 'edged' && timing !== 'mistimed' && dismissal !== 'caught' && !dropped };
 }
 
 function commentaryStroke(detail: DeliveryShot, aerial: boolean, pick: CommentaryChoice) {
@@ -1337,9 +1668,7 @@ export function describeDelivery(event: DeliveryEvent, context: CommentaryContex
   const detail = shot ?? inferCommentaryShot(event, context, pick);
   const { batRuns, extras, dismissal } = event;
   const fielder = context.fielder;
-  const fielding = dismissal === 'caught' ? 'catch' : dismissal === 'stumped' ? 'stumping'
-    : dismissal === 'run out' ? 'runOut' : fielder && batRuns === 4 ? 'pastFielder'
-      : fielder && (event.completedRuns ?? 0) > 0 ? 'return' : undefined;
+  const fielding = event.fieldingTrace?.kind ?? fieldingFromOutcome(dismissal, batRuns, event.completedRuns ?? 0, Boolean(fielder));
   const boundary = context.boundaryMetres;
   const power = context.batter?.attributes?.batting.power ?? context.batter?.batting ?? 50;
   const carryMetres = batRuns === 6 && typeof boundary === 'number' && boundary >= 45 && boundary <= 100
@@ -1347,8 +1676,12 @@ export function describeDelivery(event: DeliveryEvent, context: CommentaryContex
     : undefined;
 
   const parts = commentaryExtras(extras);
-  const stroke = commentaryStroke(detail, batRuns === 6 || (dismissal === 'caught' && !context.keeperCatch && detail.shot === 'loft'), pick);
+  const aerialChance = (dismissal === 'caught' || fielding === 'drop') && !context.keeperCatch && detail.shot === 'loft';
+  const stroke = commentaryStroke(detail, batRuns === 6 || aerialChance, pick);
   if (stroke) parts.push(stroke);
+
+  if (fielder && fielding === 'drop') parts.push('Dropped by ' + fielder + '.');
+  if (fielder && fielding === 'boundaryStop') parts.push(fielder + ' cuts it off before the rope.');
 
   const wicket = commentaryWicket(event, fielder);
   if (wicket) {
@@ -1366,7 +1699,8 @@ export function describeDelivery(event: DeliveryEvent, context: CommentaryContex
 
   const text = parts.length ? event.bowler + ' to ' + event.batter + '. ' + parts.join(' ') : event.text;
   return { ...detail, text, ...(note ? { note } : {}), ...(fielding ? { fielding } : {}),
-    ...(fielder ? { fielder } : {}), ...(carryMetres === undefined ? {} : { carryMetres }) };
+    ...(fielder ? { fielder } : {}), ...(event.fieldingTrace ? { fielderId: event.fieldingTrace.fielderId } : {}),
+    ...(carryMetres === undefined ? {} : { carryMetres }) };
 }
 
 export function describeMatchDelivery(match: Readonly<MatchState>, innings: Readonly<Innings>, event: DeliveryEvent,
@@ -1376,7 +1710,8 @@ export function describeMatchDelivery(match: Readonly<MatchState>, innings: Read
   const bowling = innings.bowlingTeamId === match.home.id ? match.home : match.away;
   const batter = batting.players.find(player => player.id === event.batterId);
   const bowler = bowling.players.find(player => player.id === event.bowlerId);
-  const fielder = event.fielderId === undefined ? undefined : bowling.players.find(player => player.id === event.fielderId);
+  const fielderId = event.fieldingTrace?.fielderId ?? event.fielderId;
+  const fielder = bowling.players.find(player => player.id === fielderId);
   const delivered = innings.events;
   if (delivered[0]?.number === 1) {
     if (batterRuns === undefined && event.batRuns) batterRuns = delivered.slice(0, event.number)
@@ -1587,6 +1922,15 @@ function addWeightedWorkload(match: MatchState, batter: Player, bowler: Player, 
 
 export function playBall(match: MatchState, automatic = false): DeliveryEvent | null {
   if (match.status !== 'live') return null;
+  const calibration = match.t20Calibration;
+  const profile = calibration && T20_LEAGUE_CALIBRATIONS[calibration.version];
+  if (calibration?.version === T20_ERA_AWARE_RULES.version && !validEraWeight(calibration.eraWeight)) {
+    throw new Error('This match needs its original T20 era weight.');
+  }
+  if (calibration && profile && 'modelFingerprint' in profile && (calibration.modelFingerprint !== profile.modelFingerprint ||
+      ('baseModelFingerprint' in profile && profile.baseModelFingerprint !== t20LearnedV1.fingerprint))) {
+    throw new Error('This match needs its original trained T20 model.');
+  }
   const weighted = usesWeightedEngine(match.engineVersion);
   prepareDelivery(match, automatic);
   if (match.status !== 'live' || pendingFollowOn(match)) return null;
@@ -1656,6 +2000,7 @@ export function playBall(match: MatchState, automatic = false): DeliveryEvent | 
     batRow.dismissal = wicketText(outcome, bowler);
   }
 
+  const fieldingTrace = match.fieldingTraceVersion === 1 && detail ? acceptedFieldingTrace(outcome, detail) : undefined;
   const event: DeliveryEvent = {
     inningsIndex: match.inningsIndex,
     number: innings.events.length + 1,
@@ -1679,7 +2024,8 @@ export function playBall(match: MatchState, automatic = false): DeliveryEvent | 
       completedRuns: detail.completedRuns,
       bowlerRuns,
       ...(outcome.kind === 'wicket' ? { dismissedPlayerId: batter.id, dismissal: outcome.mode } : {}),
-      ...(detail.fielderId === undefined ? {} : { fielderId: detail.fielderId })
+      ...(detail.fielderId === undefined ? {} : { fielderId: detail.fielderId }),
+      ...(fieldingTrace ? { fieldingTrace } : {})
     } : {})
   };
   innings.events.push(event);

@@ -12,7 +12,7 @@
   ];
   const pages = {
     overview: "League office", match: "Match centre", fixtures: "Fixtures", tables: "League tables",
-    cups: "Cups", squad: "Squad & XI", training: "Training", market: "Recruitment",
+    stats: "Stats", cups: "Cups", squad: "Squad & XI", training: "Training", market: "Recruitment",
     auctions: "Auctions", club: "Club office"
   };
   const moneyFormat = new Intl.NumberFormat("en-IN", {
@@ -599,11 +599,20 @@
     info: "Info", live: "Live", scorecard: "Scorecard", squads: "Squads",
     overs: "Overs", graphs: "Graphs", highlights: "Highlights"
   };
+  const enhancedCoverageTabs = { ...coverageTabs, wagon: "Wagon wheel" };
+
+  function hasEnhancedCoverage(watch) {
+    return watch?.detail?.spectating?.fieldingTraceVersion === 1;
+  }
+
+  function availableCoverageTabs(watch) {
+    return hasEnhancedCoverage(watch) ? enhancedCoverageTabs : coverageTabs;
+  }
 
   function startWatching(state, id, follow) {
     state.fixtureDetail = null;
     state.watch = { id, page: state.page, tab: "live", following: follow, paused: false, cursor: 0, detail: null, error: "",
-      commentaryFollowing: true, commentaryScrollTop: 0 };
+      commentaryFollowing: true, commentaryScrollTop: 0, wagonSector: "all" };
   }
 
   function currentWatch(state) {
@@ -831,15 +840,16 @@
       '<button type="button" class="match-centre-over-link" data-league-action="coverage-tab" data-league-value="overs">View all overs</button>' : '');
   }
 
-  function deliveryRow(event, context = "") {
+  function deliveryRow(event, context = "", action = "") {
     const presentation = event.presentation;
     const contact = root.CricketEngine?.deliveryContact?.(presentation);
     const details = contact ? '<small class="delivery-commentary-detail">' + text(contact) + '</small>' : "";
     const note = presentation?.note ? '<strong class="delivery-commentary-note">' + text(presentation.note) + '</strong>' : "";
-    return '<li class="match-commentary-delivery' + (event.tone === "wicket" ? ' wicket-event' :
+    const cursor = event.replayCursor == null ? '' : ' data-replay-cursor="' + event.replayCursor + '"';
+    return '<li' + cursor + ' class="match-commentary-delivery' + (event.tone === "wicket" ? ' wicket-event' :
       event.tone === "boundary" ? ' boundary-event' : '') + '"><strong class="match-commentary-ball">' + text(event.over) +
       '</strong><span class="match-commentary-event delivery-commentary-copy">' + (context ? '<small class="delivery-commentary-context">' + text(context) + '</small> ' : '') +
-      resultToken(event) + ' ' + text(presentation?.text ?? event.text) + details + note + '</span><small class="match-commentary-total">' + event.score + '/' +
+      resultToken(event) + ' ' + text(presentation?.text ?? event.text) + details + note + action + '</span><small class="match-commentary-total">' + event.score + '/' +
       event.wickets + '</small></li>';
   }
 
@@ -885,10 +895,71 @@
       ["Innings", "Over", "Runs", "Wickets"], values));
   }
 
-  function coverageHighlights(model) {
-    if (!model.highlights.length) return empty("Wickets and boundaries appear here as they happen.");
-    return matchCentreCard("Wickets and boundaries", '<ol class="match-centre-highlights">' +
-      model.highlights.toReversed().map(event => deliveryRow(event, model.innings[event.inningsIndex]?.teamName)).join("") + '</ol>');
+  function replayLink(watch, event) {
+    return hasEnhancedCoverage(watch) && watch.detail.spectating.complete
+      ? '<button type="button" class="match-centre-over-link" data-league-action="replay-delivery" data-league-value="' +
+        event.replayCursor + '">Go to delivery</button>'
+      : "";
+  }
+
+  function coverageHighlights(watch, model) {
+    if (!hasEnhancedCoverage(watch)) {
+      if (!model.highlights.length) return empty("Wickets and boundaries appear here as they happen.");
+      return matchCentreCard("Wickets and boundaries", '<ol class="match-centre-highlights">' +
+        model.highlights.toReversed().map(event => deliveryRow(event, model.innings[event.inningsIndex]?.teamName)).join("") + '</ol>');
+    }
+    if (!model.highlights.length) return empty("Wickets, boundaries and notable fielding appear here as play unfolds.");
+    const events = model.highlights.toReversed().map(event => deliveryRow(event,
+      [event.highlightLabel, model.innings[event.inningsIndex]?.teamName].filter(Boolean).join(" · "), replayLink(watch, event)));
+    return matchCentreCard("Match highlights", '<ol class="match-centre-highlights">' + events.join("") + '</ol>');
+  }
+
+  function wagonDiagram(sectors, selected) {
+    const center = 118;
+    const radius = 105;
+    const interval = 2 * Math.PI / sectors.length;
+    const point = (angle, distance) => [
+      (center + Math.sin(angle) * distance).toFixed(2),
+      (center - Math.cos(angle) * distance).toFixed(2),
+    ];
+    const maximum = Math.max(1, ...sectors.map(sector => sector.events.length));
+    const areas = sectors.map((sector, index) => {
+      const angle = index * interval;
+      const from = point(angle - interval / 2, radius);
+      const to = point(angle + interval / 2, radius);
+      const count = sector.events.length;
+      const style = count ? ' has-shots' : '';
+      const selectedStyle = selected === sector.id ? ' is-selected' : '';
+      return '<path d="M' + center + ',' + center + ' L' + from + ' A' + radius + ',' + radius + ' 0 0 1 ' + to +
+        ' Z" class="match-centre-wheel-sector' + style + selectedStyle + '" data-league-action="wagon-sector" data-league-value="' +
+        sector.id + '"><title>' + text(sector.label) + ' · ' + count + ' shots</title></path>' +
+        (count ? '<line class="match-centre-wheel-spoke" x1="' + center + '" y1="' + center + '" x2="' +
+          point(angle, radius * .76)[0] + '" y2="' + point(angle, radius * .76)[1] + '" stroke-width="' + (2 + count * 5 / maximum) + '"/>' : '');
+    }).join("");
+    return '<svg class="match-centre-wheel-diagram" viewBox="0 0 236 236" aria-hidden="true" focusable="false">' + areas +
+      '<rect class="match-centre-wheel-pitch" x="110" y="89" width="16" height="34" rx="3"/>' +
+      '<circle class="match-centre-wheel-batter" cx="118" cy="118" r="4"/></svg>';
+  }
+
+  function coverageWagon(watch, model) {
+    const sectors = model.wagonWheel;
+    const shots = model.events.filter(event => event.shotSector);
+    if (!shots.length) return empty("The wagon wheel appears when a delivery has a recorded shot direction.");
+    const sector = sectors.find(zone => zone.id === watch.wagonSector);
+    const visibleShots = sector?.events ?? shots;
+    const controls = [{ id: "all", label: "All sectors", events: shots }, ...sectors].map(zone =>
+      '<button class="match-centre-wheel-filter" type="button" data-league-action="wagon-sector" data-league-value="' + zone.id +
+      '" aria-pressed="' + (watch.wagonSector === zone.id) + '"><span>' + text(zone.label) + '</span><strong>' +
+      zone.events.length + '</strong></button>').join("");
+    const diagram = wagonDiagram(sectors, watch.wagonSector);
+    const events = visibleShots.toReversed().map(event => deliveryRow(event,
+      [sector?.label ?? sectors.find(zone => zone.id === event.shotSector)?.label, model.innings[event.inningsIndex]?.teamName]
+        .filter(Boolean).join(" · "), replayLink(watch, event)));
+    return matchCentreCard("Shot directions", '<p class="form-hint match-centre-wheel-hint">Select a sector to see its deliveries. ' +
+      'Directions are approximate and relative to the batter.</p><div class="match-centre-wheel">' + diagram +
+      '<div class="match-centre-wheel-filters" role="group" aria-label="Filter shots by sector">' + controls + '</div></div>') +
+      matchCentreCard(sector ? "Shots towards " + sector.label.toLowerCase() : "Shots in all sectors",
+        events.length ? '<ol class="match-centre-highlights">' + events.join("") + '</ol>' : empty("No shots in this sector yet."));
   }
 
   function commentaryRows(model, end, start = 0) {
@@ -931,7 +1002,8 @@
       case "squads": return coverageSquads(model);
       case "overs": return coverageOvers(model);
       case "graphs": return coverageGraphs(model);
-      case "highlights": return coverageHighlights(model);
+      case "wagon": return coverageWagon(watch, model);
+      case "highlights": return coverageHighlights(watch, model);
       default: return '<div data-league-match-summary>' + spectatorSummary(league, watch, model) + '</div>' + spectatorCommentary(watch, model);
     }
   }
@@ -945,7 +1017,7 @@
     const title = fixture ? fixtureTitle(league, fixture) : "Match coverage";
     const id = "match-centre-" + encodeURIComponent(watch.id);
     const model = coverageData(league, watch);
-    const viewTabs = Object.entries(coverageTabs).map(([tab, label]) =>
+    const viewTabs = Object.entries(availableCoverageTabs(watch)).map(([tab, label]) =>
       '<button type="button" id="' + id + '-' + tab + '" role="tab" aria-controls="' + id + '-view" aria-selected="' +
       (watch.tab === tab) + '" tabindex="' + (watch.tab === tab ? '0' : '-1') + '" data-league-action="coverage-tab" data-league-value="' +
       tab + '">' + label + '</button>').join("");
@@ -1332,6 +1404,7 @@
       case "match": return matchPage(context, state);
       case "fixtures": return fixturesPage(context, state);
       case "tables": return standingsPage(league, state);
+      case "stats": return '<div data-league-competition-stats></div>';
       case "cups": return cupPage(league, state);
       case "squad": return squadPage(context, state);
       case "training": return trainingPage(context);
@@ -1347,7 +1420,7 @@
       page: "overview", scope: "club", fixtureFormat: "all", tableFormat: "FC", archiveSeason: "current",
       squadFormat: "T20", cup: null, pending: false, leagueId: null, founding: false, revealKey: false, fixtureDetail: null,
       watch: null, closedWatchId: null, playbackSpeed: 1,
-      drafts: new Map(), openDetails: new Set()
+      drafts: new Map(), openDetails: new Set(), statsFilters: {}
     };
   }
 
@@ -1412,6 +1485,9 @@
   function updateCoverageView(panel, content) {
     const previous = [...panel.querySelectorAll(".match-centre-table-scroll")];
     const positions = previous.map(table => ({ scrollLeft: table.scrollLeft, focused: document.activeElement === table }));
+    const focused = document.activeElement;
+    const focusedAction = panel.contains(focused) ? focused.dataset?.leagueAction : null;
+    const focusedValue = focused?.dataset?.leagueValue;
     panel.innerHTML = content;
     [...panel.querySelectorAll(".match-centre-table-scroll")].forEach((table, index) => {
       const position = positions[index];
@@ -1419,6 +1495,10 @@
       table.scrollLeft = position.scrollLeft;
       if (position.focused) table.focus({ preventScroll: true });
     });
+    if (focusedAction && focusedValue) {
+      [...panel.querySelectorAll('button[data-league-action]')].find(button =>
+        button.dataset.leagueAction === focusedAction && button.dataset.leagueValue === focusedValue)?.focus({ preventScroll: true });
+    }
   }
 
   function paintSpectatorBody(view, entry, watch) {
@@ -1441,7 +1521,7 @@
 
   function changeCoverage(view, entry, tab) {
     const watch = currentWatch(entry.state);
-    if (!watch || !Object.hasOwn(coverageTabs, tab)) return;
+    if (!watch || !Object.hasOwn(availableCoverageTabs(watch), tab)) return;
     const body = watching(view, entry, watch);
     if (!body) return;
     watch.tab = tab;
@@ -1464,7 +1544,7 @@
   function handleCoverageKey(event, view, entry) {
     const tab = event.target.closest('[role="tab"][data-league-action="coverage-tab"]');
     if (!tab || !view.contains(tab)) return;
-    const tabs = Object.keys(coverageTabs);
+    const tabs = Object.keys(availableCoverageTabs(currentWatch(entry.state)));
     const index = tabs.indexOf(tab.dataset.leagueValue);
     const directions = { ArrowRight: tabs[(index + 1) % tabs.length], ArrowLeft: tabs[(index - 1 + tabs.length) % tabs.length],
       Home: tabs[0], End: tabs.at(-1) };
@@ -1489,7 +1569,10 @@
       watch.error = "";
       watch.detail = detail;
       watch.cursor = watch.following ? released : Math.min(watch.cursor, released);
-      if (refresh) paintSpectatorBody(view, entry, watch);
+      if ((previous?.fieldingTraceVersion === 1) !== hasEnhancedCoverage(watch)) {
+        if (!Object.hasOwn(availableCoverageTabs(watch), watch.tab)) watch.tab = "live";
+        paint(view, entry);
+      } else if (refresh) paintSpectatorBody(view, entry, watch);
     } catch {
       if (!watching(view, entry, watch)) return;
       watch.error = "Live commentary could not be updated. Reconnecting…";
@@ -1575,6 +1658,23 @@
     syncSpectator(view, entry);
   }
 
+  function seekReplayDelivery(view, entry, value) {
+    const watch = currentWatch(entry.state);
+    const feed = watch?.detail?.spectating;
+    const cursor = Number(value);
+    if (!hasEnhancedCoverage(watch) || !feed?.complete || !Number.isInteger(cursor) || cursor < 1 ||
+        cursor > watch.cursor || !feed.events?.[cursor - 1]) return;
+    watch.cursor = cursor;
+    watch.following = false;
+    watch.paused = true;
+    watch.commentaryFollowing = true;
+    watch.commentaryScrollTop = 0;
+    clearPlaybackTimer(entry);
+    changeCoverage(view, entry, "live");
+    paintSpectatorBody(view, entry, watch);
+    syncSpectator(view, entry);
+  }
+
   function paint(view, entry) {
     const { context, state } = entry;
     const previous = view.querySelector(".league-ui");
@@ -1593,6 +1693,7 @@
     const identity = league ? (league.code ?? context.inviteCode ?? league.name) : null;
     if (identity !== state.leagueId) {
       state.leagueId = identity;
+      state.statsFilters = {};
       state.page = Object.hasOwn(pages, context.requestedPage) ? context.requestedPage : "overview";
       state.archiveSeason = "current";
       state.squadFormat = Object.hasOwn(formats, league?.fixture?.format) ? league.fixture.format : "T20";
@@ -1613,6 +1714,10 @@
     view.innerHTML = `<div class="league-ui"${entry.state.pending || context.busy ? ' aria-busy="true"' : ""}>
       ${league ? leagueHeader(context, state) + leaguePage(context, state) : guestPage(context, state)}
     </div>`;
+    if (league && state.page === "stats" && context.getStats) {
+      root.CricketCompetitionStats.mount(view.querySelector("[data-league-competition-stats]"), state.statsFilters,
+        context.getStats, `${league.code}:${league.revision}`, league.club?.name);
+    }
     const watch = currentWatch(state);
     const broadcast = watch && watching(view, entry, watch);
     if (broadcast) positionCommentary(broadcast, watch);
@@ -1769,6 +1874,20 @@
         return;
       case "coverage-tab":
         changeCoverage(view, entry, value);
+        return;
+      case "wagon-sector": {
+        const watch = currentWatch(state);
+        if (!hasEnhancedCoverage(watch) || watch.tab !== "wagon") return;
+        watch.wagonSector = value;
+        paintSpectatorBody(view, entry, watch);
+        if (target.namespaceURI === "http://www.w3.org/2000/svg") {
+          [...watching(view, entry, watch).querySelectorAll('button[data-league-action="wagon-sector"]')]
+            .find(button => button.dataset.leagueValue === value)?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      case "replay-delivery":
+        seekReplayDelivery(view, entry, value);
         return;
       case "playback-restart":
       case "playback-pause":

@@ -1087,6 +1087,89 @@
   border-block-start-style: dashed;
 }
 
+.league-ui .match-centre-wheel {
+  display: grid;
+  grid-template-columns: minmax(10rem, 16rem) minmax(0, 1fr);
+  align-items: center;
+  gap: .6rem 1.2rem;
+  padding: .5rem var(--match-gutter) .9rem;
+}
+
+.league-ui .match-centre-wheel-diagram {
+  display: block;
+  width: 100%;
+  max-width: 16rem;
+  margin-inline: auto;
+}
+
+.league-ui .match-centre-wheel-sector {
+  stroke: #a9baa3;
+  stroke-width: 1;
+  fill: #edf2e9;
+  cursor: pointer;
+}
+
+.league-ui .match-centre-wheel-sector.has-shots {
+  fill: #d4e7d2;
+}
+
+.league-ui .match-centre-wheel-sector:is(:hover, .is-selected) {
+  fill: #abcba8;
+  stroke: var(--forest);
+  stroke-width: 1.5;
+}
+
+.league-ui .match-centre-wheel-spoke {
+  stroke: var(--green);
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.league-ui .match-centre-wheel-pitch {
+  fill: #dfc7a2;
+  stroke: #886a48;
+  pointer-events: none;
+}
+
+.league-ui .match-centre-wheel-batter {
+  fill: var(--forest);
+  pointer-events: none;
+}
+
+.league-ui .match-centre-wheel-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: .3rem;
+}
+
+.league-ui .match-centre-wheel-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .35rem;
+  min-height: 2.6rem;
+  padding: .35rem .5rem;
+  border: 1px solid var(--line);
+  border-radius: .35rem;
+  color: var(--forest);
+  background: var(--white);
+  font: inherit;
+  font-size: .84rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.league-ui .match-centre-wheel-filter[aria-pressed="true"] {
+  border-color: var(--forest);
+  color: var(--white);
+  background: var(--forest);
+}
+
+.league-ui .match-centre-wheel-filter:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 @media (max-width: 575px) {
   .league-ui .match-centre-tabs button {
     flex-grow: 0;
@@ -1096,6 +1179,10 @@
 
   .league-ui .match-centre .match-commentary-list {
     max-height: clamp(15rem, 50vh, 28rem);
+  }
+
+  .league-ui .match-centre-wheel {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

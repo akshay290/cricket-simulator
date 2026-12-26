@@ -186,6 +186,16 @@
     return career;
   }
 
+  function setT20RulesVersion(career, version) {
+    const engine = globalThis.CricketEngine;
+    if (career.production?.engineVersion !== "v2" || !engine?.supportsT20RulesVersion?.(version)) {
+      throw new Error("Choose a supported T20 rules version for a weighted-engine career.");
+    }
+    if (version === engine.T20_LEAGUE_CALIBRATION.version) delete career.production.t20RulesVersion;
+    else career.production.t20RulesVersion = version;
+    return career;
+  }
+
   function productionEconomy(career) {
     return Number.isInteger(career.production?.economySeason) && career.season >= career.production.economySeason;
   }
@@ -570,7 +580,7 @@
     return fixtures;
   }
 
-  function createCareer(seed = Date.now(), { production = false, founding = false } = {}) {
+  function createCareer(seed = Date.now(), { production = false, founding = false, t20RulesVersion } = {}) {
     const numericSeed = (Number(seed) || 1) >>> 0;
     const career = {
       seed: numericSeed,
@@ -595,6 +605,7 @@
       nextTransactionId: 1,
     };
     if (production || founding) enableProduction(career, true);
+    if (t20RulesVersion !== undefined) setT20RulesVersion(career, t20RulesVersion);
     for (const [index, [id, name, shortName, city, color, ground, pitch]] of clubs.entries()) {
       const bonus = founding ? 0 : between(career, -4, 5);
       const squad = founding ? generateFoundingSquad(career) : roles.map((role) => generatePlayer(career, role, { bonus }));
@@ -781,7 +792,10 @@
       format: fixture.format,
       pitch,
       ...(engineVersion === "v2" ? { engineVersion, pitchProfile: fixturePitchProfile(career, fixture, pitch) ?? undefined } : {}),
-      ...(calibratedT20 ? { t20Calibration: globalThis.CricketEngine.T20_LEAGUE_CALIBRATION.version } : {}),
+      ...(options.fieldingTraceVersion === 1 ? { fieldingTraceVersion: 1 } : {}),
+      ...(calibratedT20 ? {
+        t20Calibration: career.production?.t20RulesVersion ?? globalThis.CricketEngine.T20_LEAGUE_CALIBRATION.version,
+      } : {}),
       toss: options.toss ?? "auto",
       managedTeamId: career.managedClubId,
       tossTeamId: options.tossTeamId ?? career.managedClubId,
@@ -812,6 +826,7 @@
         const decider = globalThis.CricketEngine.playSuperOver({
           home: match.home, away: match.away, pitch: match.pitch,
           ...(match.engineVersion === "v2" ? { engineVersion: "v2", pitchProfile: match.pitchProfile } : {}),
+          ...(match.fieldingTraceVersion === 1 ? { fieldingTraceVersion: 1 } : {}),
           firstBattingId,
           seed: (fixtureSeed(career, fixture) + 65537 * (index + 1)) >>> 0,
         }, onSuperOverDelivery);
@@ -1328,7 +1343,7 @@
     getDivision, leagueDivisions, getCompetitions, cupBracket,
     trainPlayer, getFreeAgents, signingFee, scoutPlayer, signPlayer, releasePlayer, facilityCost,
     upgradeFacility, youthIntake, hydrateCareer, playerStats, settleAuction, maxSquad,
-    enableProduction, financialOverview, fixturePitchProfile,
+    enableProduction, setT20RulesVersion, financialOverview, fixturePitchProfile,
     usesInrEconomy, startingClubBudget, inrContractWage, inrAuctionRules, inrPlayerValuation,
     foundingClubStrength, foundingStarterStrength, balanceFoundingLineup,
   };

@@ -113,11 +113,16 @@ function timeline(kickoffMatch, kickoffAt, pace = timing, cupDeciders) {
     const maxBalls = superOver ? 6 : (match.overs == null ? null : match.overs * 6);
     for (const event of inning.events) {
       releasedAt += deliveryIntervalMs;
-      const { number, runs, score, wickets, balls, text, over, kind, legal } = event;
+      const { number, runs, score, wickets, balls, text, over, kind, legal, batterId, bowlerId, batRuns, fieldingTrace } = event;
       const crease = deliveries.get(event);
       const figures = statistics.get(event);
+      // Older locked matches can regenerate their original broadcast and replay.
+      const presentationDetails = match.fieldingTraceVersion === 1
+        ? { batterId, bowlerId, batRuns, ...(fieldingTrace ? { fieldingTrace } : {}) }
+        : {};
       events.push({
         inningsIndex: index, number, runs, score, wickets, balls, text, over, kind, legal, releasedAt,
+        ...presentationDetails,
         crease,
         presentation: engine.describeMatchDelivery(match, inning, event, {
           maxBalls: maxBalls ?? undefined, batterRuns: figures?.batter.runs, bowlerWickets: crease?.bowler?.wickets,
@@ -138,6 +143,7 @@ function timeline(kickoffMatch, kickoffAt, pace = timing, cupDeciders) {
   const scheduled = {
     kickoffAt, completeAt: releasedAt, completedMatch, deliveryIntervalMs, inningsBreakMs, events, innings,
     details: broadcastDetails(kickoffMatch), deliveryStatistics,
+    ...(kickoffMatch.fieldingTraceVersion === 1 ? { fieldingTraceVersion: 1 } : {}),
   };
   timelines.set(kickoffMatch, scheduled);
   return scheduled;
@@ -167,6 +173,7 @@ function projectFeed(scheduled, now, includeDetails) {
       ...event, delivery: scheduled.deliveryStatistics[index],
     })) : events,
     innings,
+    ...(scheduled.fieldingTraceVersion === 1 ? { fieldingTraceVersion: 1 } : {}),
     ...(includeDetails && now >= scheduled.kickoffAt ? { details: scheduled.details } : {}),
     complete: now >= scheduled.completeAt, deliveryIntervalMs: scheduled.deliveryIntervalMs,
     nextDeliveryAt: firstUnreleased < 0 ? null : scheduled.events[firstUnreleased].releasedAt,

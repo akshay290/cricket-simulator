@@ -50,6 +50,14 @@ test('legacy results retain byte-exact fingerprints captured before v2 existed',
   });
 });
 
+test('the first situational profile retains its exact saved-match fingerprint', () => {
+  const match = testMatch({ format: 'T20', t20Calibration: 't20-situational-v1' });
+  delete match.fieldingTraceVersion;
+  engine.simulate(match);
+  assert.equal(createHash('sha256').update(JSON.stringify(match)).digest('hex'),
+    'b390e3172e97df488b30a4c61a9b73986c3f62c5616f9f85f8f7d1893dcfeb09');
+});
+
 test('profile resolvers preserve specified zero/one values, round ratings and bound physical settings', () => {
   const player = {
     id: 'legacy-1', name: 'Captain', batting: 72, bowling: 15,
@@ -70,6 +78,7 @@ test('profile resolvers preserve specified zero/one values, round ratings and bo
 test('saved v2 matches without a calibration retain their pre-calibration replay', () => {
   for (const [format, expected] of Object.entries(preCalibrationV2)) {
     const match = testMatch({ format, pitch: 'Dry', seed: 617, humanTeamIds: [] });
+    delete match.fieldingTraceVersion;
     for (let ball = 0; ball < 23; ball++) engine.playBall(match, true);
     const saved = JSON.stringify(match);
     for (const implementation of [engine, esm, browser]) {

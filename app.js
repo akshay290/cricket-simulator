@@ -919,6 +919,7 @@ function renderLeague() {
     serverReady: catalog ? true : unavailable || location.protocol === "file:" ? false : null,
     teams: catalog?.teams ?? [], roundHours: catalog?.roundHours ?? [],
     account, accountsRequired: Boolean(catalog?.accountsRequired), signInHref, founding,
+    getStats: snapshot ? (season, competition) => online.league.stats(snapshot.code, season, competition) : undefined,
     joinFounding: data => leagueRequest(() => online.league.enrollFounding(data), result => {
       leagueClient.foundingCheckedAt = 0;
       if (result.queued && !result.code) {
@@ -1304,6 +1305,7 @@ function officeView() {
 }
 let recordsFormat = "T20";
 let recordsClubOnly = false;
+const competitionStatsFilters = {};
 
 function recordsView() {
   const career = state.career;
@@ -1313,7 +1315,8 @@ function recordsView() {
   const bowling = statistics.filter(row => row.figures.bowlingInnings).sort((a, b) => b.figures.wickets - a.figures.wickets || a.figures.bowlingRuns - b.figures.bowlingRuns);
   const history = (career.history ?? []).slice().reverse();
 
-  return `${heading("Career Statistics", "Records", "Career batting and bowling figures across completed rounds.")}
+  return `${heading("Club and league", "Records", "Season leaderboards, career totals and competition winners.")}
+    <div data-career-competition-stats></div>
     <div class="filter-bar">${formatTabs("records-format", recordsFormat)}<label class="checkbox"><input type="checkbox" data-input="records-club" ${recordsClubOnly ? "checked" : ""}> Current squad only</label></div>
     <section class="card">${section("Batting leaders")}
       ${batting.length ? table(["Player", "M", "Inns", "Runs", "HS", "Avg", "SR", "4s", "6s"], batting.slice(0, 20).map(({ player, figures: f }) => `<tr><td><strong>${esc(player.name)}</strong></td><td>${f.matches}</td><td>${f.innings}</td><td>${f.runs}</td><td>${f.best}${f.bestNotOut ? "*" : ""}</td><td>${average(f.runs, f.innings - f.notOuts)}</td><td>${average(f.runs * 100, f.balls)}</td><td>${f.fours}</td><td>${f.sixes}</td></tr>`), "Career batting leaders") : empty("Batting figures appear after a round is completed.")}
@@ -1623,6 +1626,10 @@ function render() {
     globalThis.CreasecraftDashboard?.clear();
     if (route === "league") renderLeague();
     else view.innerHTML = pages[route]();
+    if (route === "records") {
+      globalThis.CricketCompetitionStats.mount(view.querySelector("[data-career-competition-stats]"), competitionStatsFilters,
+        (season, competition) => globalThis.CricketCompetitionStats.collect(state.career, season, competition), undefined, club().name);
+    }
   }
   document.title = `${title} · Creasecraft`;
 }

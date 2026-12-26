@@ -78,6 +78,86 @@ If the selected club's XI lacks six bowling options and its squad has the right 
 
 The final league table decides movement. First place in Tiers 2 through 5 moves up one tier, and last place in Tiers 1 through 4 moves down one. Everyone else stays in their current tier. Points and net run rate determine the T20 standings. Once all five tiers are playing, their champions and the runners-up in the top three tiers qualify for the following season’s eight-team cup.
 
+### Situation-aware T20 trial
+
+The recalibrated trial rules ID is `t20-situational-v2`. On a disposable weighted-engine career, call `CricketCareer.setT20RulesVersion(career, 't20-situational-v2')` before orders lock. Fixture creation pins the selected rules to the match. A career without an explicit selection uses the existing default. The setting applies to scheduled regulation T20 league and cup innings.
+
+From the project root, build the engine and compare the trial against the current rules and the bundled IPL ball-by-ball benchmark.
+
+```powershell
+npm --prefix packages/match-engine run build
+node packages/platform/scripts/compare-t20-situations.mjs --engine packages/match-engine/dist/engine.js --legacy t20-situational-v1 --candidate t20-situational-v2 --worlds 12 --repetitions 2
+```
+
+The standing T20 scenario benchmark uses comparable regulation IPL matches from 2020–26. Start with the full-period reference, then check both scoring eras (2020–22 and 2023–26) and individual years. Match summaries and scenarios give the observed sample size and the simulation-minus-IPL difference. Scenario rates use legal-ball denominators, and win rates exclude regulation ties. The older 2020–25 development and 2026 validation blocks still describe the chronological training split. The pooled reference is a descriptive comparison.
+
+The source corpus is `data/ipl-2020-2026-cricsheet.zip`. It retains every scorecard in the archived years. `scripts/build-t20-situation-benchmark.py` records which matches qualify for regulation T20 comparisons. Use `--group` to select scenarios and repeat it to include related windows. The comparison runs in memory. [Cricsheet IPL match data](https://cricsheet.org/downloads/)
+
+```powershell
+python packages/platform/scripts/build-t20-situation-benchmark.py packages/platform/data/ipl-2020-2026-cricsheet.zip packages/platform/src/t20-situation-benchmark.json
+node packages/platform/scripts/compare-t20-situations.mjs --legacy t20-learned-v2.1 --candidate t20-learned-v2.2 --matchups tier4-matchups.json --repetitions 24 --group first.death.set-striker --group first.powerplay.first-wicket-window
+```
+
+### Learned next-ball T20 trial
+
+On a disposable weighted-engine career, select `t20-learned-v1` with `CricketCareer.setT20RulesVersion` before orders lock. This opts future league and cup fixtures in. Each learned match saves its coefficient fingerprint with its rules. The standard fixture profile remains the default.
+
+The model adjusts the situation-aware engine’s odds for ordinary legal deliveries. It learns from the state before each ball, including time remaining, recent wickets, how long the batters have been in and chase pressure. Player skills, pitches, field placement and tactics still affect the engine’s starting odds. Extras, free hits and compound dismissals use the existing match rules. Historical data provides no simulated player ratings or pitch attributes, so the reference probabilities use standardised lineups.
+
+From the project root, use an archived IPL JSON ZIP from Cricsheet and Python with NumPy to reproduce the fit. The trainer selects regularisation on rolling pre-2026 seasons, refits on 2020–25 and reports 2026 as a held-out season. [Cricsheet downloads](https://cricsheet.org/downloads/)
+
+```powershell
+npm --prefix packages/match-engine run build
+python packages/platform/scripts/t20_training_rows.py ipl_json.zip training.csv.gz --manifest training-manifest.json
+node packages/platform/scripts/build-t20-next-ball-offsets.mjs --rows training.csv.gz --output offsets.csv --samples 32
+python packages/platform/scripts/train-t20-next-ball.py training.csv.gz offsets.csv model.json validation.json --manifest training-manifest.json --runtime-model model.ts
+```
+
+For a season rehearsal, export the copied division’s matchups and pass them to the simulator with `--matchups <file> --legacy t20-situational-v2 --candidate t20-learned-v1`. Keep the exported lineups and training files outside the game’s save store.
+
+The v1 fit used 91,357 eligible deliveries from 404 matches. On 15,944 eligible deliveries from 71 IPL 2026 matches, log loss fell from 1.5454 to 1.5007. Across 672 paired Tier 4 rehearsals, mean first-innings runs fell from 184.3 to 166.0 and the all-out rate rose from 9.5% to 13.2%. The learned profile remains experimental pending a match-level calibration check.
+
+Use `--archive-report` on either trainer for all-period next-ball scenario scores with year and era breakdowns. The v2 evaluator offers `--split archive` for one frozen calibration compatible with the cached situation-v2 offsets. Run match simulations separately for profiles that change the contact or recovery rules.
+
+### Learned T20 v2 match calibration
+
+`t20-learned-v2` keeps the v1 situation model and gives more weight to scoring shots, with a separate dismissal correction once seven wickets are down. Selection used complete-innings score and wicket targets from IPL 2023–25 and checked how much next-ball prediction accuracy each candidate retained. IPL 2026 was used after the v2 calibration was pinned. The v2 fingerprint covers its calibration and the underlying v1 model fingerprint. Use the same disposable career opt-in before orders lock.
+
+On 15,944 eligible IPL 2026 deliveries, v2 log loss was 1.5002, compared with 1.5007 for v1. In 1,344 paired Tier 4 matches using independent seeds, v2 raised the first-innings average from 167.7 to 187.1 and reduced first-innings all-outs from 13.2% to 7.4%. IPL 2026 averaged 195.8 and 9.9%. The copy also finished chases all out 12.0% of the time, below the IPL sample’s 18.3%.
+
+Run the next-ball validation with the frozen v2 parameters exported from `packages/match-engine/src/t20-learned-v2-calibration.ts` as JSON. Use the extracted rows, offsets and canonical v1 coefficient JSON from the training steps above.
+
+```powershell
+python packages/platform/scripts/evaluate-t20-learned-v2.py training.csv.gz offsets.csv model.json v2-parameters.json v2-validation.json --split holdout
+node packages/platform/scripts/compare-t20-situations.mjs --engine packages/match-engine/dist/engine.js --legacy t20-learned-v1 --candidate t20-learned-v2 --matchups tier4-matchups.json --repetitions 24 --seed-base 22619145
+```
+
+`t20-learned-v2.1` adds a correction for the final wicket in a chase. It uses v2's rules for the first innings and for the chase up to the fall of the ninth wicket. The `+0.25` log adjustment was selected using IPL 2023–25 and a separate Tier 4 simulation before evaluating IPL 2026. A match keeps the fingerprint of the rules chosen when it was created.
+
+Across two 1,344-match paired tests, chase all-outs rose from 383 to 410 (14.25% to 15.25%). IPL 2026 recorded 13 in 71 matches (18.31%). Every first innings and chase delivery through the ninth wicket matched v2 exactly. Held-out next-ball log loss moved from 1.50016 to 1.50008.
+
+To check the chase revision, supply its frozen parameter JSON to the evaluator above and use the paired match comparison below. The verification option compares the entire first innings and the chase delivery log through the fall of the ninth wicket.
+
+```powershell
+node packages/platform/scripts/compare-t20-situations.mjs --engine packages/match-engine/dist/engine.js --legacy t20-learned-v2 --candidate t20-learned-v2.1 --matchups tier4-matchups.json --repetitions 24 --seed-base 22619145 --verify-chase-tail-only
+```
+
+`t20-learned-v2.2` blends the middle- and death-over distributions from 82 to 96 legal balls. It also gradually reduces four and six odds for set batters as the death-overs weights come in. After exactly one powerplay wicket, the revision gives more weight to singles and less to dots while the fresh partnership settles. The profile pins its own fingerprint and is opt-in before orders lock. Its settings were selected using the IPL 2023–25 comparison and copied Tier 4 matches, with IPL 2026 reported separately.
+
+### Era-aware T20 trial and domestic benchmark
+
+`t20-era-aware-v1` fits one set of situational effects across 404 IPL matches from 2020–25, plus a scoring adjustment for the 2023–25 era. The engine pins the coefficient fingerprint and era weight when it creates the match. A disposable career can opt in through `CricketCareer.setT20RulesVersion` before orders lock. It uses weight zero by default. A match created directly with weight one tests the full modern IPL adjustment. The weight models a scoring environment. The competition’s substitution rules remain separate.
+
+Use the extracted IPL rows, offsets and manifest from the next-ball training steps. The Syed Mushtaq Ali Trophy archive is an independent full-match benchmark. The script reports 2026/27 separately from earlier domestic seasons and keeps Elite and Plate samples visible. [Cricsheet downloads](https://cricsheet.org/downloads/) · [Cricsheet coverage](https://cricsheet.org/coverage/)
+
+```powershell
+python packages/platform/scripts/train-t20-era-aware.py training.csv.gz offsets.csv era-model.json era-development.json --manifest training-manifest.json --runtime-model era-model.ts --holdout-report era-2026.json
+python packages/platform/scripts/build-t20-smat-benchmark.py sma_json.zip smat.json --from-season 2020/21 --holdout-season 2026/27
+node packages/platform/scripts/compare-t20-situations.mjs --engine packages/match-engine/dist/engine.js --benchmark smat.json --legacy t20-learned-v2.1 --candidate t20-era-aware-v1 --candidate-era-weight 0 --matchups tier4-matchups.json --repetitions 24 --seed-base 22619145
+```
+
+The 1,344 paired Tier 4 matches averaged 160.0 first-innings runs at weight zero and 174.2 at weight one. The 130 SMAT 2026/27 matches averaged 176.2. Batting-first all-outs were 14.3% and 13.1% in the trial, compared with 22.3% in SMAT. The Plate sample contains 12 matches. The trial remains opt-in.
+
 ## Play and settle a matchweek
 
 1. Open **Squad & XI**. Sort and filter the roster, expand a player to compare their weighted batting, bowling, fielding and keeping attributes, and set the playing XI. Select the batting approach, bowler priorities, keeper, field preset and home pitch.

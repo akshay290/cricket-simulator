@@ -29,7 +29,7 @@ const navigation = [
 ];
 
 const compatibilityModules = [
-  'engine.js', 'career.js', 'international.js', 'auction.js', 'online.js', 'match-centre-data.js', 'league-ui.js', 'app.js',
+  'engine.js', 'career.js', 'international.js', 'auction.js', 'online.js', 'match-centre-data.js', 'competition-stats.js', 'league-ui.js', 'app.js',
 ];
 
 function loadScript(file: string): Promise<void> {

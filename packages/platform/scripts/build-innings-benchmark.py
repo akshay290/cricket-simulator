@@ -2,12 +2,14 @@
 
 import argparse
 import json
+import runpy
 from pathlib import Path
 from zipfile import ZipFile
 
 from extras_benchmark import add_extras, extra_runs, new_extras, record_extras
 
 DISMISSAL_COLUMNS = ["caught", "bowled", "lbw", "stumped"]
+IPL = runpy.run_path(str(Path(__file__).with_name("build-t20-situation-benchmark.py")))
 
 
 def innings_totals(innings, powerplay, death, contact=None):
@@ -52,7 +54,7 @@ def add_phases(totals, phases):
 def extract(archive, format):
     odi = format == "odi"
     overs, powerplay, death = (50, 10, 40) if odi else (20, 6, 15)
-    years = range(2017, 2026) if odi else range(2023, 2026)
+    years = range(2017, 2026) if odi else range(2020, 2027)
     seasons = {str(year): {"innings": [], "phases": [[0] * 6 for _ in range(3)],
                            "chases": [], "chaseFrames": [], "chasePhases": [[0] * 6 for _ in range(3)],
                            "runOuts": [], "dismissals": [], "extras": [],
@@ -67,21 +69,28 @@ def extract(archive, format):
                 continue
             match = json.loads(matches.read(name))
             info = match["info"]
-            year = info["dates"][0][:4] if odi else str(info["season"])
+            year = info["dates"][0][:4] if odi else IPL["ipl_season"](info)
             season = seasons.get(year)
-            innings = [entry for entry in match["innings"] if not entry.get("super_over")]
-            if (season is None or (odi and (info["gender"] != "male" or info["match_type"] != "ODI"))
-                    or info["overs"] != overs or info["balls_per_over"] != 6
-                    or len(innings) != 2 or "method" in info["outcome"]
-                    or info["outcome"].get("result") == "no result"
-                    or innings[1].get("target", {}).get("overs") != overs):
+            if season is None:
                 continue
+            if odi:
+                innings = [entry for entry in match["innings"] if not entry.get("super_over")]
+                if (info["gender"] != "male" or info["match_type"] != "ODI"
+                        or info["overs"] != overs or info["balls_per_over"] != 6
+                        or len(innings) != 2 or "method" in info["outcome"]
+                        or info["outcome"].get("result") == "no result"
+                        or innings[1].get("target", {}).get("overs") != overs):
+                    continue
+            else:
+                innings = IPL["comparable_innings"](match)
+                if innings is None:
+                    continue
 
             first, second = innings
             contact = [[0] * 6 for _ in range(3)] if odi else None
             balls, runs, wickets, phases, first_run_outs, first_methods, first_extras = innings_totals(first, powerplay, death, contact)
             completed_overs = balls >= overs * 6 or (odi and len(first["overs"]) == overs and first.get("miscounted_overs"))
-            if not completed_overs and wickets + len(first.get("absent_hurt", [])) < 10:
+            if odi and not completed_overs and wickets + len(first.get("absent_hurt", [])) < 10:
                 continue
             season["innings"].append([runs, wickets])
             add_phases(season["phases"], phases)
@@ -99,7 +108,7 @@ def extract(archive, format):
 
     return {
         "source": "Cricsheet",
-        "sourceUrl": "https://cricsheet.org/downloads/odis_male_json.zip" if odi else "https://cricsheet.org/downloads/",
+        "sourceUrl": "https://cricsheet.org/downloads/odis_male_json.zip" if odi else "https://cricsheet.org/downloads/ipl_json.zip",
         "license": "Open Data Commons Attribution License v1.0",
         "licenseUrl": "https://cricsheet.org/licensing/",
         "phaseColumns": ["balls", "runs", "wickets", "dots", "fours", "sixes"],

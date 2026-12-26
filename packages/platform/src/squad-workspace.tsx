@@ -1,5 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { currency, formats, grade, type AttributeGroup, type MatchFormat, type PlayerAttributes, type ProductionData, type SquadPlayer } from './production-data';
+import { T20EngineTrial } from './t20-engine-trial';
 
 export const attrLabels: { title: string; group: keyof Omit<PlayerAttributes, 'consistency'>; entries: [key: string, label: string][] }[] = [
   { title: 'Batting', group: 'batting', entries: [
@@ -242,6 +243,8 @@ export function SquadWorkspace({ data }: { data: ProductionData }) {
           <button type="button" className={format === squadFormat ? 'active' : ''} aria-pressed={format === squadFormat}
             data-action="squad-format" data-value={format} key={format}>{formats[format]}</button>)}
       </div>}
+      {squadFormat === 'T20' && <T20EngineTrial key={data.leagueHref ?? data.club.name} clubName={data.club.name}
+        lineup={selected} plan={plan} pitch={data.pitchLabel ?? plan.pitch} pitchProfile={data.pitchProfile} />}
       <section className="card">
         <div className="section-header">
           <div><h2>Playing XI and reserves</h2><p className="subtle" aria-live="polite">{selected.length} of 11 places selected for {formats[squadFormat]}.</p></div>

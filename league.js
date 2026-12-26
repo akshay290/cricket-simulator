@@ -1,5 +1,7 @@
 "use strict";
 
+const { existsSync, readFileSync } = require("node:fs");
+const { join: joinPath } = require("node:path");
 const engine = require("./engine.js");
 require("./career.js");
 const careerModel = globalThis.CricketCareer;
@@ -272,6 +274,47 @@ function listedPlayers(league, clubId) {
     .map((player) => player.id));
 }
 
+const catBoostRelease = joinPath(__dirname, "catboost-future.json");
+
+function catBoostCutoff(value) {
+  if (value === undefined) return null;
+  const cutoff = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(cutoff)) {
+    throw new Error("Use a demo game-time cutoff in milliseconds for the future CatBoost profile.");
+  }
+  return cutoff;
+}
+
+const configuredCatBoostAfter = catBoostCutoff(process.env.CREASECRAFT_T20_CATBOOST_AFTER);
+
+function futureCatBoostProfile(league, fixture) {
+  if (league.career.production?.engineVersion !== "v2" || fixture.format !== "T20" ||
+      (fixture.kind !== "league" && fixture.kind !== "cup")) return undefined;
+  const catBoostAfter = existsSync(catBoostRelease)
+    ? catBoostCutoff(JSON.parse(readFileSync(catBoostRelease, "utf8")).afterGameTime)
+    : configuredCatBoostAfter;
+  if (catBoostAfter === null) return undefined;
+  // Use the scheduled lock even if the scheduler has not prepared the fixture yet.
+  const orderLockAt = Math.min(...[fixture.orderLockAt, league.round?.orderLockAt, league.round?.ordersLockedAt]
+    .filter(Number.isFinite));
+  if (Number.isFinite(orderLockAt) && orderLockAt > catBoostAfter) return engine.T20_CATBOOST_TRIAL_RULES.version;
+}
+
+const matchCoverageRelease = joinPath(__dirname, "match-coverage-future.json");
+
+function futureMatchCoverage(league, fixture) {
+  if (league.career.production?.engineVersion !== "v2" ||
+      (fixture.kind !== "league" && fixture.kind !== "cup")) return undefined;
+  const orderLockAt = Math.min(...[fixture.orderLockAt, league.round?.orderLockAt, league.round?.ordersLockedAt]
+    .filter(Number.isFinite));
+  if (!Number.isFinite(orderLockAt) || !existsSync(matchCoverageRelease)) return undefined;
+  const { fieldingTraceVersion, afterGameTime } = JSON.parse(readFileSync(matchCoverageRelease, "utf8"));
+  if (fieldingTraceVersion !== 1 || !Number.isSafeInteger(afterGameTime) || afterGameTime < 0) {
+    throw new Error("Future match coverage needs a version and a valid game-time cutoff.");
+  }
+  return orderLockAt > afterGameTime ? fieldingTraceVersion : undefined;
+}
+
 function fixtureMatch(league, fixture, atDeadline = false) {
   const { career } = league;
   const teamIds = [fixture.homeId, fixture.awayId];
@@ -291,7 +334,11 @@ function fixtureMatch(league, fixture, atDeadline = false) {
       bowlingOrder: bowlingOrder.length ? bowlingOrder : undefined,
     };
   }
+  const t20Calibration = futureCatBoostProfile(league, fixture);
+  const fieldingTraceVersion = atDeadline ? futureMatchCoverage(league, fixture) : undefined;
   return careerModel.createMatch(career, fixture, {
+    ...(t20Calibration ? { t20Calibration } : {}),
+    ...(fieldingTraceVersion ? { fieldingTraceVersion } : {}),
     teamControls,
     humanTeamIds,
     pitch: teamControls[fixture.homeId]?.pitch ?? undefined,

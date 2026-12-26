@@ -1,3 +1,14 @@
 dist/
 node_modules/
 public/compat/
+/data/t20-history/*.sqlite3
+/data/t20-history/*.sqlite3-*
+/data/t20-history/*.zip
+/data/t20-history/*.manifest.json
+/data/ipl-2020-2026-cricsheet.zip
+/data/ipl-2020-2026-cricsheet.manifest.json
+/data/ipl-2020-26-scenario-comparison-v2.1.csv
+/data/t20-history/*.csv
+/data/t20-history/catboost-*/*.csv
+/data/t20-history/catboost-*/*.json
+/data/t20-history/normalized-t20i-coverage/

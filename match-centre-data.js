@@ -5,6 +5,11 @@
   const bowlingFields = ["balls", "maidens", "runs", "wickets", "wides", "noBalls"];
   const extraFields = ["wides", "noBalls", "byes", "legByes"];
   const scheduledBalls = { T20: 120, ODI: 300 };
+  const shotSectors = [
+    ["straight", "Straight"], ["midOn", "Mid-on"], ["midwicket", "Midwicket"],
+    ["squareLeg", "Square leg"], ["fineLeg", "Fine leg"], ["behind", "Behind the keeper"],
+    ["third", "Third"], ["point", "Point"], ["cover", "Cover"], ["midOff", "Mid-off"],
+  ];
   const rows = value => Array.isArray(value) ? value : [];
   const identity = player => player?.id ?? player?.name;
   const zeros = fields => Object.fromEntries(fields.map(field => [field, 0]));
@@ -41,22 +46,24 @@
     return line ? { bowlerName: line[1], batterName: line[2], outcome: line[3] } : {};
   }
 
-  function parseDelivery(event, outcome = "") {
+  function parseDelivery(event, outcome = "", enhancedCoverage = false) {
     const recorded = event.delivery;
+    const recordedBatRuns = recorded?.batRuns ?? (enhancedCoverage ? event.batRuns : undefined);
+    const recordedExtras = recorded?.extras ?? (enhancedCoverage ? event.extras : undefined);
     const dismissal = recorded?.batter?.dismissal ?? /^.*?Wicket! (.+)\.$/.exec(outcome)?.[1] ?? null;
     const extras = zeros(extraFields);
-    if (recorded?.extras) {
-      for (const field of extraFields) extras[field] = recorded.extras[field] ?? 0;
+    if (recordedExtras) {
+      for (const field of extraFields) extras[field] = recordedExtras[field] ?? 0;
     } else {
       if (/^Wide(?: ball)?\./.test(outcome)) extras.wides = 1;
       else if (event.kind === "wide") extras.wides = Number(/^(\d+) wides\./.exec(outcome)?.[1] ?? event.runs);
       if (/^No-ball\./.test(outcome)) extras.noBalls = Number(/(\d+) penalty runs\./.exec(outcome)?.[1] ?? 1);
-      else if (event.kind === "no-ball") extras.noBalls = Number(recorded?.batRuns == null ? event.runs : event.runs - recorded.batRuns);
+      else if (event.kind === "no-ball") extras.noBalls = event.runs - (recordedBatRuns ?? 0);
       extras.byes = Number(/(?:^| )(\d+) byes\./.exec(outcome)?.[1] ?? Number(/(?:^| )A bye\./.test(outcome)));
       extras.legByes = Number(/(?:^| )(\d+) leg byes\./.exec(outcome)?.[1] ?? Number(/(?:^| )A leg bye\./.test(outcome)));
     }
     const extraRuns = extraFields.reduce((total, key) => total + extras[key], 0);
-    const batRuns = recorded?.batRuns ?? (
+    const batRuns = recordedBatRuns ?? (
       event.kind === "dot" || event.kind === "wicket" || event.kind === "wide" ? 0
         : event.kind === "no-ball" ? Number(/(\d+) off the bat\./.exec(outcome)?.[1] ?? 0)
           : Number.isFinite(event.runs) ? event.runs - extraRuns : null
@@ -75,6 +82,22 @@
     if (extras.byes || extras.legByes) return { token: String(event.runs) + (extras.legByes ? "Lb" : "B"), tone: "extra", label: extras.legByes ? "Leg bye" : "Bye" };
     if (event.kind === "boundary") return { token: String(event.runs), tone: "boundary", label: event.runs === 6 ? "Six" : "Four" };
     return { token: String(event.runs), tone: event.runs ? "run" : "dot", label: event.runs ? String(event.runs) + (event.runs === 1 ? " run" : " runs") : "Dot ball" };
+  }
+
+  function shotSector(event, parsed) {
+    const { shot, direction } = event.presentation ?? {};
+    if (!shot || shot === "leave" || shot === "miss" || !shotSectors.some(([id]) => direction === id)) return null;
+    if (!Number.isFinite(parsed.batRuns) || parsed.extras.wides) return null;
+    return event.legal && !parsed.extras.byes && !parsed.extras.legByes || parsed.batRuns > 0 ? direction : null;
+  }
+
+  function highlightLabel(event) {
+    if (event.kind === "wicket") return "Wicket";
+    if (event.batRuns === 6 || event.kind === "boundary" && event.runs === 6) return "Six";
+    if (event.batRuns === 4 || event.kind === "boundary") return "Four";
+    if (event.fieldingTrace?.kind === "drop") return "Dropped catch";
+    if (event.fieldingTrace?.kind === "boundaryStop") return "Boundary stop";
+    return null;
   }
 
   function matchLineups(detail, feed, result, teamName) {
@@ -98,7 +121,7 @@
     });
   }
 
-  function summarizeInning(frame, index, revealed, completed, scorecard, battingXI, bowlingXI, format) {
+  function summarizeInning(frame, index, revealed, completed, scorecard, battingXI, bowlingXI, format, enhancedCoverage) {
     const batting = new Map();
     const bowling = new Map();
     const overs = [];
@@ -117,12 +140,14 @@
     }
     for (const event of revealed) {
       const names = commentaryNames(event.text);
-      const parsed = parseDelivery(event, names.outcome);
+      const parsed = parseDelivery(event, names.outcome, enhancedCoverage);
       const previousPair = rows(crease?.batters);
       const nextPair = rows(event.crease?.batters);
-      const byBatter = event.delivery?.batter ?? findPlayer(previousPair, names.batterName)
+      const byBatter = event.delivery?.batter ?? (enhancedCoverage ? battingXI.find(player => player.id === event.batterId) : null)
+        ?? findPlayer(previousPair, names.batterName)
         ?? findPlayer(battingXI, names.batterName) ?? (names.batterName ? { name: names.batterName } : null);
-      const byBowler = event.crease?.bowler ?? findPlayer(bowlingXI, names.bowlerName)
+      const byBowler = event.crease?.bowler ?? (enhancedCoverage ? bowlingXI.find(player => player.id === event.bowlerId) : null)
+        ?? findPlayer(bowlingXI, names.bowlerName)
         ?? (names.bowlerName ? { id: event.delivery?.bowlerId, name: names.bowlerName } : null);
       const nextBatter = event.kind === "wicket" && previousPair.length
         ? nextPair.find(player => !previousPair.some(previous => identity(previous) === identity(player))) : null;
@@ -130,6 +155,10 @@
       const shown = { ...event, ...outcomeTag(event, parsed), batterName: byBatter?.name ?? names.batterName,
         bowlerName: byBowler?.name ?? names.bowlerName, newBatter: nextBatter?.name, newBowler: arrival,
         batRuns: parsed.batRuns };
+      if (enhancedCoverage) {
+        shown.shotSector = shotSector(event, parsed);
+        shown.highlightLabel = highlightLabel(shown);
+      }
       const ballsBeforeDelivery = event.balls - Number(event.legal);
       const overNumber = Math.floor(Math.max(0, ballsBeforeDelivery) / 6) + 1;
       if (!over || over.number !== overNumber) {
@@ -223,14 +252,16 @@
   function build(detail = {}, cursor, { atLiveEdge = false, teamNames = {} } = {}) {
     detail = detail ?? {};
     const feed = detail.spectating;
+    const enhancedCoverage = feed?.fieldingTraceVersion === 1;
     const fixture = detail.fixture;
     const result = fixture?.result;
     const allowedEvents = rows(feed?.events);
     const end = Math.max(0, Math.min(allowedEvents.length, Number.isInteger(cursor) ? cursor : allowedEvents.length));
     const byInning = new Map();
-    for (const event of allowedEvents.slice(0, end)) {
+    for (let index = 0; index < end; index++) {
+      const event = allowedEvents[index];
       if (!byInning.has(event.inningsIndex)) byInning.set(event.inningsIndex, []);
-      byInning.get(event.inningsIndex).push(event);
+      byInning.get(event.inningsIndex).push(enhancedCoverage ? { ...event, replayCursor: index + 1 } : event);
     }
     const frames = rows(feed?.innings);
     const isTail = end === allowedEvents.length;
@@ -255,16 +286,23 @@
       const opponent = lineups.find(side => String(side.id) !== String(frame.teamId));
       const name = frame.teamName ?? teamName(frame.teamId);
       return summarizeInning({ ...frame, teamName: name }, index, shown, completed, scorecard,
-        lineup(frame.teamId), rows(opponent?.players), fixture?.format);
+        lineup(frame.teamId), rows(opponent?.players), fixture?.format, enhancedCoverage);
     });
     const events = innings.flatMap(inningsFrame => inningsFrame.events);
     const toss = feed?.details?.toss ?? (detail.match?.toss ? {
       winnerId: detail.match.toss.teamId, winnerName: detail.match.toss.teamName, decision: detail.match.toss.decision,
     } : null);
+    const wagonWheel = enhancedCoverage ? shotSectors.map(([id, label]) => ({ id, label, events: [] })) : [];
+    const wheelBySector = new Map(wagonWheel.map(sector => [sector.id, sector]));
+    for (const event of events) {
+      if (event.shotSector) wheelBySector.get(event.shotSector)?.events.push(event);
+    }
     return {
       current: innings.at(-1) ?? null, previous: innings.slice(0, -1), innings, toss, lineups, events, final,
       available: allowedEvents.length,
-      highlights: events.filter(event => event.kind === "wicket" || event.kind === "boundary" || event.batRuns === 4 || event.batRuns === 6),
+      highlights: enhancedCoverage ? events.filter(event => event.highlightLabel)
+        : events.filter(event => event.kind === "wicket" || event.kind === "boundary" || event.batRuns === 4 || event.batRuns === 6),
+      wagonWheel,
     };
   }
 

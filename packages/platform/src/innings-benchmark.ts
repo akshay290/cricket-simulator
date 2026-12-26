@@ -22,7 +22,7 @@ function readDismissals([caught, bowled, lbw, stumped]: number[]) {
 }
 
 export const benchmarkFormats = {
-  T20: { archive: t20 as BenchmarkArchive, name: 'IPL', split: '2025', low: 170, high: 200 },
+  T20: { archive: t20 as BenchmarkArchive, name: 'IPL', split: '2026', low: 170, high: 200 },
   ODI: { archive: odi as BenchmarkArchive, name: 'Men’s ODI', split: '2024', low: 250, high: 300 },
 };
 

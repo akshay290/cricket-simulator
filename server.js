@@ -8,6 +8,7 @@ const engine = require("./engine.js");
 require("./career.js");
 const international = require("./international.js");
 const leagueGame = require("./league.js");
+const competitionStats = require("./competition-stats.js");
 const model = globalThis.CricketCareer;
 
 const formats = new Set(["T20", "ODI", "FC", "TEST"]);
@@ -19,7 +20,7 @@ const staticFiles = new Map([
   ["/styles.css", "text/css; charset=utf-8"],
   ["/league.css", "text/css; charset=utf-8"],
   ["/matchday.jpg", "image/jpeg"],
-  ...["engine", "career", "international", "auction", "online", "league-ui", "app"].map(name => [`/${name}.js`, "text/javascript; charset=utf-8"])
+  ...["engine", "career", "international", "auction", "online", "match-centre-data", "competition-stats", "league-ui", "app"].map(name => [`/${name}.js`, "text/javascript; charset=utf-8"])
 ]);
 const roomLifetime = 7 * 24 * 60 * 60 * 1000;
 const cookieName = "creasecraft_room";
@@ -647,7 +648,7 @@ function createGameApplication({ dataDir = path.join(__dirname, "online-data"), 
       return true;
     }
 
-    const address = /^\/api\/leagues\/([A-F0-9]{10})(?:\/(lobby|join|resume|claim|actions|access-key|fixtures\/[A-Za-z0-9-]{1,48}))?$/.exec(route);
+    const address = /^\/api\/leagues\/([A-F0-9]{10})(?:\/(lobby|join|resume|claim|actions|access-key|stats|fixtures\/[A-Za-z0-9-]{1,48}))?$/.exec(route);
     if (!address) return false;
     const [, code, endpoint] = address;
     let data;
@@ -678,6 +679,11 @@ function createGameApplication({ dataDir = path.join(__dirname, "online-data"), 
     const managerId = accountManager ?? legacyManager;
     if (!managerId && (method !== "POST" || !["join", "resume", "claim"].includes(endpoint))) {
       fail(401, "Join or resume this league to continue.");
+    }
+    if (method === "GET" && endpoint === "stats") {
+      const { career, members } = saved.league;
+      json(res, 200, competitionStats.collect(career, url.searchParams.get("season"), url.searchParams.get("competition"), members[managerId]?.clubId));
+      return true;
     }
     const entry = await refreshLeague(saved, now);
     if (method === "POST" && endpoint === "join") {

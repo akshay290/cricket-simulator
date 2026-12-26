@@ -180,6 +180,51 @@ test("archived results without a replay retain their known scorecard and playing
   assert.equal(old.toss, null);
 });
 
+test("the wagon wheel and highlights share clipped delivery identities, including repeated over labels", () => {
+  const detail = broadcast();
+  detail.spectating.fieldingTraceVersion = 1;
+  const [boundary, wide, wicket, drop, stop, missed, noBall, legBye, chase] = detail.spectating.events;
+  const drive = { shot: "drive", direction: "cover" };
+  const defence = { shot: "defence", direction: "midOff" };
+  boundary.presentation = drive;
+  wide.presentation = drive;
+  wicket.presentation = { shot: "defence", direction: "behind" };
+  drop.presentation = { ...defence, fielding: "drop", fielder: "J. Spin" };
+  drop.fieldingTrace = { kind: "drop", fielderId: spin.id };
+  stop.fieldingTrace = { kind: "boundaryStop", fielderId: spin.id };
+  stop.presentation = { ...drive, fielding: "boundaryStop", fielder: "J. Spin" };
+  Object.assign(stop, { kind: "runs", runs: 2, batRuns: 2, text: "R. Pace to Lee. They run 2." });
+  missed.presentation = { shot: "miss", direction: "third" };
+  Object.assign(noBall, { kind: "no-ball", legal: false, runs: 5, batRuns: 4, extras: { noBalls: 1 },
+    text: "R. Pace to Lee. No-ball. 4 off the bat.", presentation: drive });
+  legBye.presentation = drive;
+  chase.presentation = { shot: "loft", direction: "straight" };
+
+  const prefix = model.build(detail, 3);
+  assert.deepEqual(prefix.events.map(event => event.replayCursor), [1, 2, 3]);
+  assert.equal(prefix.events[1].over, prefix.events[2].over);
+  assert.deepEqual(prefix.events.map(event => event.shotSector), ["cover", null, "behind"]);
+  assert.deepEqual(prefix.highlights.map(event => event.replayCursor), [1, 3]);
+  assert.equal(prefix.wagonWheel.find(sector => sector.id === "straight").events.length, 0);
+
+  const full = model.build(detail, 9);
+  assert.deepEqual(full.wagonWheel.find(sector => sector.id === "cover").events.map(event => event.replayCursor), [1, 5, 7]);
+  assert.equal(full.events[6].batRuns, 4);
+  assert.equal(full.events[6].token, "Nb+4");
+  assert.equal(full.events[5].shotSector, null);
+  assert.equal(full.events[7].shotSector, null);
+  assert.deepEqual(full.highlights.map(({ replayCursor, highlightLabel }) => [replayCursor, highlightLabel]), [
+    [1, "Four"], [3, "Wicket"], [4, "Dropped catch"], [5, "Boundary stop"], [7, "Four"], [9, "Six"],
+  ]);
+  assert.equal(chase.replayCursor, undefined);
+
+  delete detail.spectating.fieldingTraceVersion;
+  const legacy = model.build(detail, 9);
+  assert.deepEqual(legacy.wagonWheel, []);
+  assert.deepEqual(legacy.highlights.map(event => event.kind), ["boundary", "wicket", "no-ball", "boundary"]);
+  assert.ok(legacy.events.every(event => event.replayCursor === undefined && event.shotSector === undefined && event.highlightLabel === undefined));
+});
+
 test("the same model exports a browser global without requiring Node APIs", () => {
   const source = readFileSync(new URL("../../../match-centre-data.js", import.meta.url), "utf8");
   const sandbox = {};

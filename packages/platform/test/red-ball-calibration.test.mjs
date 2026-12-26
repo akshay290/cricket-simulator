@@ -13,7 +13,18 @@ async function moduleSource(url, imports = {}) {
 }
 
 const load = async url => import(await moduleSource(url));
-const engine = await load(new URL('../../match-engine/src/engine.ts', import.meta.url));
+const battingApproach = await moduleSource(new URL('../../match-engine/src/t20-batting-approach.ts', import.meta.url));
+const nextBallModel = await moduleSource(new URL('../../match-engine/src/t20-next-ball-model.ts', import.meta.url));
+const learnedModel = await moduleSource(new URL('../../match-engine/src/t20-learned-v1-model.ts', import.meta.url));
+const learnedCalibration = await moduleSource(new URL('../../match-engine/src/t20-learned-v2-calibration.ts', import.meta.url));
+const eraAwareModel = await moduleSource(new URL('../../match-engine/src/t20-era-aware-v1-model.ts', import.meta.url));
+const catBoostData = await moduleSource(new URL('../../match-engine/src/t20-catboost-trial-data.ts', import.meta.url));
+const catBoostTrial = await moduleSource(new URL('../../match-engine/src/t20-catboost-trial.ts', import.meta.url),
+  { './t20-catboost-trial-data.js': catBoostData });
+const engine = await import(await moduleSource(new URL('../../match-engine/src/engine.ts', import.meta.url),
+  { './t20-batting-approach.js': battingApproach, './t20-next-ball-model.js': nextBallModel,
+    './t20-learned-v1-model.js': learnedModel, './t20-learned-v2-calibration.js': learnedCalibration,
+    './t20-era-aware-v1-model.js': eraAwareModel, './t20-catboost-trial.js': catBoostTrial }));
 const dismissals = await moduleSource(new URL('../src/bowler-dismissals.ts', import.meta.url));
 const extras = await moduleSource(new URL('../src/extras-calibration.ts', import.meta.url));
 const audit = await moduleSource(new URL('../src/realism-observations.ts', import.meta.url));

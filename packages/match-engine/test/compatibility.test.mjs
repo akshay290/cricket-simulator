@@ -87,3 +87,25 @@ test('a tied cup match can use the same Super Over engine in either runtime', ()
   assert.equal(serialized(compatibilityModule.playSuperOver(options)), expected);
   assert.equal(serialized(browserEngine.playSuperOver(options)), expected);
 });
+
+for (const rules of [engine.T20_SITUATIONAL_RULES, engine.T20_SITUATIONAL_RULES_V2, engine.T20_LEARNED_RULES,
+  engine.T20_LEARNED_RULES_V2, engine.T20_LEARNED_RULES_V2_CHASE, engine.T20_LEARNED_RULES_V2_TEMPO, engine.T20_ERA_AWARE_RULES]) {
+  test(rules.version + ' replays identically across Node, ESM, and browser', () => {
+    const options = matchOptions('T20', 907, {
+      engineVersion: 'v2', t20Calibration: rules.version,
+    });
+    const match = engine.createMatch(options);
+    assert.equal(match.t20Calibration.version, rules.version);
+    while (match.inningsIndex === 0 && match.innings[0].balls < 48) engine.playBall(match, true);
+    const saved = serialized(match);
+    const expected = serialized(engine.simulate(match));
+    assert.equal(serialized(legacy.simulate(JSON.parse(saved))), expected);
+    assert.equal(serialized(webModule.simulate(JSON.parse(saved))), expected);
+    assert.equal(serialized(browserEngine.simulate(JSON.parse(saved))), expected);
+    assert.throws(() => engine.createMatch({ ...options, format: 'ODI' }), /Unsupported calibration/);
+  
+    const baseline = engine.simulate(engine.createMatch({ ...options, t20Calibration: engine.T20_LEAGUE_CALIBRATION.version }));
+    const situational = JSON.parse(expected);
+    assert.notDeepEqual(situational.innings.map(inning => inning.events), baseline.innings.map(inning => inning.events));
+  });
+}

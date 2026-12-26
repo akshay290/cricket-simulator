@@ -82,6 +82,12 @@
       rotateAccessKey: code => request(leaguePath(code, "/access-key"), {}),
       view: (code, revision) => request(leaguePath(code, Number.isSafeInteger(revision) ? `?after=${revision}` : "")),
       fixture: (code, id) => request(leaguePath(code, `/fixtures/${encodeURIComponent(id)}`)),
+      stats: (code, season, competition) => {
+        const query = new URLSearchParams();
+        if (season != null) query.set("season", season);
+        if (competition) query.set("competition", competition);
+        return request(leaguePath(code, "/stats?" + query));
+      },
       act: (code, revision, action, value, fixtureId) => request(
         leaguePath(code, "/actions"), { revision, action, value, fixtureId }
       ),
